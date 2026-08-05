@@ -152,7 +152,10 @@ class NumberNode extends NodeComponent {
                         <span>Valor ${index + 1}</span>
                         <input class="node-number-input" type="text" inputmode="${this.type === 'decimal' ? 'decimal' : 'numeric'}" value="${escapeAttribute(value)}" data-index="${index}" aria-label="Valor ${index + 1}" autocomplete="off" spellcheck="false">
                     </label>
-                    <span class="port-preview preview-out" id="prev_${port}_${this.id}">0</span>
+                    <div class="number-output">
+                        <span>Saída ${index + 1}</span>
+                        <span class="port-preview preview-out" id="prev_${port}_${this.id}">0</span>
+                    </div>
                     <span class="node-port port-out" data-node="${this.id}" data-port="${port}" title="Saída ${index + 1}"></span>
                 </div>`;
         }).join('');
@@ -336,7 +339,7 @@ class UnaryMathNode extends NodeComponent {
             cosine: { title: 'Cosseno', input: 'Ângulo (graus)', output: 'Cosseno', calculate: value => Math.cos(degrees(value)) },
             tangent: { title: 'Tangente', input: 'Ângulo (graus)', output: 'Tangente', calculate: value => Math.tan(degrees(value)) },
             circleArea: { title: 'Área do círculo', input: 'Raio', output: 'Área', calculate: value => Math.PI * Math.abs(value) ** 2 },
-            circleCircumference: { title: 'Comprimento da circunferência', input: 'Raio', output: 'Comprimento', calculate: value => 2 * Math.PI * Math.abs(value) },
+            circleCircumference: { title: 'Circunferência', input: 'Raio', output: 'Comprimento', calculate: value => 2 * Math.PI * Math.abs(value) },
             squareArea: { title: 'Área do quadrado', input: 'Lado', output: 'Área', calculate: value => Math.abs(value) ** 2 },
             cubeVolume: { title: 'Volume do cubo', input: 'Aresta', output: 'Volume', calculate: value => Math.abs(value) ** 3 },
             sphereVolume: { title: 'Volume da esfera', input: 'Raio', output: 'Volume', calculate: value => 4 * Math.PI * Math.abs(value) ** 3 / 3 }
@@ -567,6 +570,10 @@ class CanvasEngine {
     }
 
     bindEvents() {
+        document.addEventListener('mousedown', event => {
+            if (!event.target.closest?.('input') && document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+        }, true);
+
         this.workspace.addEventListener('mousedown', event => {
             const modifier = event.ctrlKey || event.metaKey;
             if (event.target.classList.contains('connection-waypoint')) {
@@ -607,7 +614,6 @@ class CanvasEngine {
 
         document.getElementById('actionMenuToggle').addEventListener('click', () => this.toggleActionMenu());
         document.getElementById('sidebarToggle').addEventListener('click', () => this.toggleSidebar());
-        document.getElementById('sidebarBackdrop').addEventListener('click', () => this.toggleSidebar(false));
 
         window.addEventListener('resize', () => {
             this.drawLines();
@@ -628,11 +634,9 @@ class CanvasEngine {
     toggleSidebar(force) {
         const open = typeof force === 'boolean' ? force : !this.sidebar.classList.contains('open');
         this.sidebar.classList.toggle('open', open);
-        document.getElementById('sidebarBackdrop').classList.toggle('visible', open);
         const toggle = document.getElementById('sidebarToggle');
         toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', open ? 'Fechar biblioteca de nós' : 'Abrir biblioteca de nós');
-        toggle.querySelector('span').textContent = open ? '×' : '☰';
     }
 
     handleShortcut(event) {
@@ -847,6 +851,7 @@ class CanvasEngine {
         };
         move(event);
         const up = current => {
+            const previewWidth = ghost.offsetWidth || 214;
             const previewHeight = ghost.offsetHeight || 160;
             ghost.remove();
             document.removeEventListener('mousemove', move);
@@ -854,7 +859,7 @@ class CanvasEngine {
             const rect = this.workspace.getBoundingClientRect();
             if (current.clientX < rect.left || current.clientX > rect.right || current.clientY < rect.top || current.clientY > rect.bottom) return;
             const point = this.clientToCanvas(current.clientX, current.clientY);
-            this.createNode(type, point.x - 130, point.y - previewHeight / 2, { silent: true });
+            this.createNode(type, point.x - previewWidth / 2, point.y - previewHeight / 2, { silent: true });
             this.calculateGraph();
             this.commitHistory();
             if (window.innerWidth <= 900) this.toggleSidebar(false);
@@ -1302,7 +1307,7 @@ class CanvasEngine {
         this.calculateGraph();
         const nodeBounds = [...this.nodes.values()].map(node => ({
             node,
-            width: node.element.offsetWidth || 260,
+            width: node.element.offsetWidth || 214,
             height: node.element.offsetHeight || Math.max(150, 78 + node.exportRows().length * 50)
         }));
         const routePoints = this.connections.flatMap(connection => this.connectionPoints(connection) || connection.waypoints || []);
