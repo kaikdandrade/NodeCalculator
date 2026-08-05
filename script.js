@@ -4,8 +4,7 @@ const INPUT_TYPES = new Set(['number', 'decimal', 'pi', 'euler']);
 const FLOW_TYPES = new Set(['result', 'bifurcation']);
 const GEOMETRY_TYPES = new Set([
     'circleArea', 'circleCircumference', 'squareArea', 'rectangleArea',
-    'triangleArea', 'hypotenuse', 'distance2d', 'cubeVolume',
-    'sphereVolume', 'cylinderVolume', 'coneVolume', 'volume'
+    'triangleArea', 'hypotenuse', 'distance2d', 'volume'
 ]);
 
 const CATEGORY_LABELS = {
@@ -307,21 +306,37 @@ class OperationNode extends NodeComponent {
     constructor(id, x, y, engine) {
         super(id, 'operation', x, y, engine);
         this.operationType = 'add';
+        this.inputCount = 2;
         this.operations = {
-            add: { label: 'Soma', calculate: (a, b) => a + b },
-            subtract: { label: 'Subtração', calculate: (a, b) => a - b },
-            multiply: { label: 'Multiplicação', calculate: (a, b) => a * b },
-            divide: { label: 'Divisão', calculate: (a, b) => b === 0 ? NaN : a / b }
+            add: { label: 'Soma', calculate: values => values.reduce((total, value) => total + value, 0) },
+            subtract: { label: 'Subtração', calculate: values => values.slice(1).reduce((total, value) => total - value, values[0]) },
+            multiply: { label: 'Multiplicação', calculate: values => values.reduce((total, value) => total * value, 1) },
+            divide: {
+                label: 'Divisão',
+                calculate: values => values.slice(1).some(value => value === 0)
+                    ? NaN
+                    : values.slice(1).reduce((total, value) => total / value, values[0])
+            }
         };
     }
 
     title() { return 'Operação'; }
     operationOptions() { return Object.entries(this.operations).map(([value, operation]) => ({ value, label: operation.label })); }
     renderContent() {
+        const inputs = Array.from({ length: this.inputCount }, (_, index) =>
+            inputPort(this.id, `in${index + 1}`, `Valor ${String.fromCharCode(65 + index)}`)
+        ).join('');
         return selectRow('operation-select', 'Tipo de operação', this.operationType, this.operationOptions())
-            + inputPort(this.id, 'in1', 'Valor A')
-            + inputPort(this.id, 'in2', 'Valor B')
-            + outputPort(this.id, 'out', 'Resultado');
+            + inputs
+            + outputPort(this.id, 'out', 'Resultado')
+            + `<div class="node-footer">
+                <small>Quantidade de entradas</small>
+                <div class="node-stepper">
+                    <button type="button" data-action="remove-input" aria-label="Remover entrada">−</button>
+                    <output>${this.inputCount}</output>
+                    <button type="button" data-action="add-input" aria-label="Adicionar entrada">+</button>
+                </div>
+            </div>`;
     }
     bindContentEvents() {
         this.element.querySelector('.operation-select')?.addEventListener('change', event => {
@@ -330,18 +345,50 @@ class OperationNode extends NodeComponent {
             this.engine.calculateGraph();
             this.engine.commitHistory();
         });
+        this.element.querySelector('[data-action="remove-input"]')?.addEventListener('click', event => {
+            event.stopPropagation();
+            this.resizeInputs(this.inputCount - 1);
+        });
+        this.element.querySelector('[data-action="add-input"]')?.addEventListener('click', event => {
+            event.stopPropagation();
+            this.resizeInputs(this.inputCount + 1);
+        });
+        this.updateStepper();
+    }
+    resizeInputs(count, silent = false) {
+        const next = Math.max(2, Math.min(4, count));
+        if (next === this.inputCount) return;
+        if (next < this.inputCount) {
+            this.engine.connections = this.engine.connections.filter(connection =>
+                connection.toNode !== this.id || Number(connection.toPort.replace('in', '')) <= next
+            );
+        }
+        this.inputCount = next;
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+        this.engine.drawLines();
+        this.engine.calculateGraph();
+        if (!silent) this.engine.commitHistory();
+    }
+    updateStepper() {
+        const minus = this.element.querySelector('[data-action="remove-input"]');
+        const plus = this.element.querySelector('[data-action="add-input"]');
+        if (minus) minus.disabled = this.inputCount <= 2;
+        if (plus) plus.disabled = this.inputCount >= 4;
     }
     evaluate() {
         const operation = this.operations[this.operationType] || this.operations.add;
-        const value = operation.calculate(this.input('in1'), this.input('in2'));
+        const values = Array.from({ length: this.inputCount }, (_, index) => this.input(`in${index + 1}`));
+        const value = operation.calculate(values);
         this.updatePreviews({ out: value });
         return { out: value };
     }
-    exportState() { return { operationType: this.operationType }; }
+    exportState() { return { operationType: this.operationType, inputCount: this.inputCount }; }
     importState(state = {}) {
         this.operationType = this.operations[state.operationType] ? state.operationType : 'add';
-        const select = this.element.querySelector('.operation-select');
-        if (select) select.value = this.operationType;
+        this.inputCount = Math.max(2, Math.min(4, Number(state.inputCount) || 2));
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
     }
 }
 
@@ -349,10 +396,6 @@ class MathNode extends NodeComponent {
     constructor(id, type, x, y, engine) {
         super(id, type, x, y, engine);
         this.operation = {
-            add: { title: 'Soma', inputs: ['A', 'B'], output: 'Soma', calculate: (a, b) => a + b },
-            subtract: { title: 'Subtração', inputs: ['Minuendo', 'Subtraendo'], output: 'Diferença', calculate: (a, b) => a - b },
-            multiply: { title: 'Multiplicação', inputs: ['Fator A', 'Fator B'], output: 'Produto', calculate: (a, b) => a * b },
-            divide: { title: 'Divisão', inputs: ['Dividendo', 'Divisor'], output: 'Quociente', calculate: (a, b) => b === 0 ? NaN : a / b },
             modulo: { title: 'Resto da divisão', inputs: ['Número', 'Divisor'], output: 'Resto', calculate: (a, b) => b === 0 ? NaN : a % b },
             power: { title: 'Potência', inputs: ['Base', 'Expoente'], output: 'Potência', calculate: (a, b) => a ** b },
             root: { title: 'Raiz enésima', inputs: ['Radicando', 'Índice'], output: 'Raiz', calculate: (a, b) => {
@@ -398,8 +441,7 @@ class UnaryMathNode extends NodeComponent {
             sine: { title: 'Seno', input: 'Ângulo (graus)', output: 'Seno', calculate: value => Math.sin(degrees(value)) },
             cosine: { title: 'Cosseno', input: 'Ângulo (graus)', output: 'Cosseno', calculate: value => Math.cos(degrees(value)) },
             tangent: { title: 'Tangente', input: 'Ângulo (graus)', output: 'Tangente', calculate: value => Math.tan(degrees(value)) },
-            squareArea: { title: 'Área do quadrado', input: 'Lado', output: 'Área', calculate: value => Math.abs(value) ** 2 },
-            cubeVolume: { title: 'Volume do cubo', input: 'Aresta', output: 'Volume', calculate: value => Math.abs(value) ** 3 }
+            squareArea: { title: 'Área do quadrado', input: 'Lado', output: 'Área', calculate: value => Math.abs(value) ** 2 }
         }[type];
         if (!this.operation) throw new Error(`Tipo de nó unário desconhecido: ${type}`);
     }
@@ -429,24 +471,6 @@ class PiGeometryNode extends NodeComponent {
                 inputs: [{ port: 'radius', label: 'Raio' }, piInput],
                 output: 'Comprimento',
                 calculate: (radius, pi) => 2 * pi * Math.abs(radius)
-            },
-            sphereVolume: {
-                title: 'Volume da esfera',
-                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
-                output: 'Volume',
-                calculate: (radius, pi) => 4 * pi * Math.abs(radius) ** 3 / 3
-            },
-            cylinderVolume: {
-                title: 'Volume do cilindro',
-                inputs: [{ port: 'radius', label: 'Raio' }, { port: 'height', label: 'Altura' }, piInput],
-                output: 'Volume',
-                calculate: (radius, height, pi) => pi * Math.abs(radius) ** 2 * Math.abs(height)
-            },
-            coneVolume: {
-                title: 'Volume do cone',
-                inputs: [{ port: 'radius', label: 'Raio' }, { port: 'height', label: 'Altura' }, piInput],
-                output: 'Volume',
-                calculate: (radius, height, pi) => pi * Math.abs(radius) ** 2 * Math.abs(height) / 3
             }
         }[type];
         if (!this.operation) throw new Error(`Tipo de geometria com PI desconhecido: ${type}`);
@@ -854,9 +878,9 @@ class CanvasEngine {
         };
         const unaryTypes = new Set([
             'absolute', 'round', 'floor', 'ceil', 'sqrt', 'sine', 'cosine', 'tangent',
-            'squareArea', 'cubeVolume'
+            'squareArea'
         ]);
-        const piGeometryTypes = new Set(['circleArea', 'circleCircumference', 'sphereVolume', 'cylinderVolume', 'coneVolume']);
+        const piGeometryTypes = new Set(['circleArea', 'circleCircumference']);
         const Klass = constructors[type];
         if (Klass) return new Klass(id, x, y, this);
         if (piGeometryTypes.has(type)) return new PiGeometryNode(id, type, x, y, this);
