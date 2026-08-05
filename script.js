@@ -3,8 +3,7 @@
 const INPUT_TYPES = new Set(['number', 'decimal', 'pi', 'euler']);
 const FLOW_TYPES = new Set(['result', 'bifurcation']);
 const GEOMETRY_TYPES = new Set([
-    'circleArea', 'circleCircumference', 'squareArea', 'rectangleArea',
-    'triangleArea', 'hypotenuse', 'distance2d', 'volume'
+    'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d'
 ]);
 
 const CATEGORY_LABELS = {
@@ -408,8 +407,6 @@ class MathNode extends NodeComponent {
             average: { title: 'Média aritmética', inputs: ['Valor A', 'Valor B'], output: 'Média', calculate: (a, b) => (a + b) / 2 },
             minimum: { title: 'Mínimo', inputs: ['Valor A', 'Valor B'], output: 'Menor valor', calculate: (a, b) => Math.min(a, b) },
             maximum: { title: 'Máximo', inputs: ['Valor A', 'Valor B'], output: 'Maior valor', calculate: (a, b) => Math.max(a, b) },
-            rectangleArea: { title: 'Área do retângulo', inputs: ['Largura', 'Altura'], output: 'Área', calculate: (a, b) => Math.abs(a * b) },
-            triangleArea: { title: 'Área do triângulo', inputs: ['Base', 'Altura'], output: 'Área', calculate: (a, b) => Math.abs(a * b) / 2 },
             hypotenuse: { title: 'Hipotenusa', inputs: ['Cateto A', 'Cateto B'], output: 'Hipotenusa', calculate: (a, b) => Math.hypot(a, b) }
         }[type];
         if (!this.operation) throw new Error(`Tipo de nó desconhecido: ${type}`);
@@ -434,14 +431,10 @@ class UnaryMathNode extends NodeComponent {
         const degrees = value => value * Math.PI / 180;
         this.operation = {
             absolute: { title: 'Valor absoluto', input: 'Número', output: 'Módulo', calculate: value => Math.abs(value) },
-            round: { title: 'Arredondar', input: 'Número', output: 'Inteiro', calculate: value => Math.round(value) },
-            floor: { title: 'Arredondar para baixo', input: 'Número', output: 'Inteiro', calculate: value => Math.floor(value) },
-            ceil: { title: 'Arredondar para cima', input: 'Número', output: 'Inteiro', calculate: value => Math.ceil(value) },
             sqrt: { title: 'Raiz quadrada', input: 'Radicando', output: 'Raiz', calculate: value => value < 0 ? NaN : Math.sqrt(value) },
             sine: { title: 'Seno', input: 'Ângulo (graus)', output: 'Seno', calculate: value => Math.sin(degrees(value)) },
             cosine: { title: 'Cosseno', input: 'Ângulo (graus)', output: 'Cosseno', calculate: value => Math.cos(degrees(value)) },
-            tangent: { title: 'Tangente', input: 'Ângulo (graus)', output: 'Tangente', calculate: value => Math.tan(degrees(value)) },
-            squareArea: { title: 'Área do quadrado', input: 'Lado', output: 'Área', calculate: value => Math.abs(value) ** 2 }
+            tangent: { title: 'Tangente', input: 'Ângulo (graus)', output: 'Tangente', calculate: value => Math.tan(degrees(value)) }
         }[type];
         if (!this.operation) throw new Error(`Tipo de nó unário desconhecido: ${type}`);
     }
@@ -455,39 +448,235 @@ class UnaryMathNode extends NodeComponent {
     }
 }
 
-class PiGeometryNode extends NodeComponent {
-    constructor(id, type, x, y, engine) {
-        super(id, type, x, y, engine);
-        const piInput = { port: 'pi', label: 'π', acceptType: 'pi' };
-        this.operation = {
-            circleArea: {
-                title: 'Área do círculo',
-                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
-                output: 'Área',
-                calculate: (radius, pi) => pi * Math.abs(radius) ** 2
-            },
-            circleCircumference: {
-                title: 'Circunferência',
-                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
-                output: 'Comprimento',
-                calculate: (radius, pi) => 2 * pi * Math.abs(radius)
-            }
-        }[type];
-        if (!this.operation) throw new Error(`Tipo de geometria com PI desconhecido: ${type}`);
+class RoundingNode extends NodeComponent {
+    constructor(id, x, y, engine) {
+        super(id, 'round', x, y, engine);
+        this.roundingMode = 'up';
+        this.modes = {
+            up: { label: 'Para cima', calculate: value => Math.ceil(value) },
+            down: { label: 'Para baixo', calculate: value => Math.floor(value) }
+        };
     }
 
-    title() { return this.operation.title; }
+    title() { return 'Arredondar'; }
+    modeOptions() { return Object.entries(this.modes).map(([value, mode]) => ({ value, label: mode.label })); }
     renderContent() {
-        const inputs = this.operation.inputs
-            .map(input => inputPort(this.id, input.port, input.label, input.acceptType))
-            .join('');
-        return inputs + outputPort(this.id, 'out', this.operation.output);
+        return selectRow('rounding-select', 'Direção', this.roundingMode, this.modeOptions())
+            + inputPort(this.id, 'in', 'Número')
+            + outputPort(this.id, 'out', 'Inteiro');
+    }
+    bindContentEvents() {
+        this.element.querySelector('.rounding-select')?.addEventListener('change', event => {
+            if (!this.modes[event.target.value]) return;
+            this.roundingMode = event.target.value;
+            this.engine.calculateGraph();
+            this.engine.commitHistory();
+        });
     }
     evaluate() {
-        const values = this.operation.inputs.map(input => this.input(input.port));
-        const value = this.operation.calculate(...values);
+        const mode = this.modes[this.roundingMode] || this.modes.up;
+        const value = mode.calculate(this.input('in'));
         this.updatePreviews({ out: value });
         return { out: value };
+    }
+    exportState() { return { roundingMode: this.roundingMode }; }
+    importState(state = {}) {
+        this.roundingMode = this.modes[state.roundingMode] ? state.roundingMode : 'up';
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+    }
+}
+
+class AreaNode extends NodeComponent {
+    constructor(id, x, y, engine) {
+        super(id, 'area', x, y, engine);
+        this.shape = 'circle';
+        const piInput = { port: 'pi', label: 'π', acceptType: 'pi' };
+        this.shapes = {
+            circle: {
+                label: 'Círculo',
+                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
+                calculate: (radius, pi) => pi * Math.abs(radius) ** 2
+            },
+            square: {
+                label: 'Quadrado',
+                inputs: [{ port: 'side', label: 'Lado' }],
+                calculate: side => Math.abs(side) ** 2
+            },
+            rectangle: {
+                label: 'Retângulo',
+                inputs: [{ port: 'width', label: 'Largura' }, { port: 'height', label: 'Altura' }],
+                calculate: (width, height) => Math.abs(width) * Math.abs(height)
+            },
+            triangle: {
+                label: 'Triângulo',
+                inputs: [{ port: 'base', label: 'Base' }, { port: 'height', label: 'Altura' }],
+                calculate: (base, height) => Math.abs(base) * Math.abs(height) / 2
+            },
+            trapezoid: {
+                label: 'Trapézio',
+                inputs: [
+                    { port: 'largeBase', label: 'Base maior' },
+                    { port: 'smallBase', label: 'Base menor' },
+                    { port: 'height', label: 'Altura' }
+                ],
+                calculate: (largeBase, smallBase, height) => (Math.abs(largeBase) + Math.abs(smallBase)) * Math.abs(height) / 2
+            },
+            rhombus: {
+                label: 'Losango',
+                inputs: [{ port: 'largeDiagonal', label: 'Diagonal maior' }, { port: 'smallDiagonal', label: 'Diagonal menor' }],
+                calculate: (largeDiagonal, smallDiagonal) => Math.abs(largeDiagonal) * Math.abs(smallDiagonal) / 2
+            },
+            parallelogram: {
+                label: 'Paralelogramo',
+                inputs: [{ port: 'base', label: 'Base' }, { port: 'height', label: 'Altura' }],
+                calculate: (base, height) => Math.abs(base) * Math.abs(height)
+            },
+            ellipse: {
+                label: 'Elipse',
+                inputs: [
+                    { port: 'majorSemiAxis', label: 'Semieixo maior' },
+                    { port: 'minorSemiAxis', label: 'Semieixo menor' },
+                    piInput
+                ],
+                calculate: (majorSemiAxis, minorSemiAxis, pi) => pi * Math.abs(majorSemiAxis) * Math.abs(minorSemiAxis)
+            }
+        };
+    }
+
+    title() { return 'Área'; }
+    shapeOptions() { return Object.entries(this.shapes).map(([value, shape]) => ({ value, label: shape.label })); }
+    currentShape() { return this.shapes[this.shape] || this.shapes.circle; }
+    renderContent() {
+        const shape = this.currentShape();
+        const inputs = shape.inputs.map(input => inputPort(this.id, input.port, input.label, input.acceptType)).join('');
+        return selectRow('area-select', 'Figura', this.shape, this.shapeOptions())
+            + inputs
+            + outputPort(this.id, 'out', 'Área');
+    }
+    bindContentEvents() {
+        this.element.querySelector('.area-select')?.addEventListener('change', event => this.changeShape(event.target.value));
+    }
+    changeShape(nextShape, silent = false) {
+        if (!this.shapes[nextShape] || nextShape === this.shape) return;
+        this.shape = nextShape;
+        const allowedPorts = new Set(this.currentShape().inputs.map(input => input.port));
+        this.engine.connections = this.engine.connections.filter(connection => connection.toNode !== this.id || allowedPorts.has(connection.toPort));
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+        this.engine.drawLines();
+        this.engine.calculateGraph();
+        if (!silent) this.engine.commitHistory();
+    }
+    evaluate() {
+        const shape = this.currentShape();
+        const values = shape.inputs.map(input => this.input(input.port));
+        const value = shape.calculate(...values);
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
+    exportState() { return { shape: this.shape }; }
+    importState(state = {}) {
+        this.shape = this.shapes[state.shape] ? state.shape : 'circle';
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+    }
+}
+
+class PerimeterNode extends NodeComponent {
+    constructor(id, x, y, engine) {
+        super(id, 'perimeter', x, y, engine);
+        this.shape = 'circle';
+        const piInput = { port: 'pi', label: 'π', acceptType: 'pi' };
+        this.shapes = {
+            circle: {
+                label: 'Círculo',
+                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
+                calculate: (radius, pi) => 2 * pi * Math.abs(radius)
+            },
+            square: {
+                label: 'Quadrado',
+                inputs: [{ port: 'side', label: 'Lado' }],
+                calculate: side => 4 * Math.abs(side)
+            },
+            rectangle: {
+                label: 'Retângulo',
+                inputs: [{ port: 'width', label: 'Largura' }, { port: 'height', label: 'Altura' }],
+                calculate: (width, height) => 2 * (Math.abs(width) + Math.abs(height))
+            },
+            triangle: {
+                label: 'Triângulo',
+                inputs: [
+                    { port: 'sideA', label: 'Lado A' },
+                    { port: 'sideB', label: 'Lado B' },
+                    { port: 'sideC', label: 'Lado C' }
+                ],
+                calculate: (sideA, sideB, sideC) => Math.abs(sideA) + Math.abs(sideB) + Math.abs(sideC)
+            },
+            trapezoid: {
+                label: 'Trapézio',
+                inputs: [
+                    { port: 'sideA', label: 'Lado A' },
+                    { port: 'sideB', label: 'Lado B' },
+                    { port: 'sideC', label: 'Lado C' },
+                    { port: 'sideD', label: 'Lado D' }
+                ],
+                calculate: (sideA, sideB, sideC, sideD) => Math.abs(sideA) + Math.abs(sideB) + Math.abs(sideC) + Math.abs(sideD)
+            },
+            rhombus: {
+                label: 'Losango',
+                inputs: [{ port: 'side', label: 'Lado' }],
+                calculate: side => 4 * Math.abs(side)
+            },
+            parallelogram: {
+                label: 'Paralelogramo',
+                inputs: [{ port: 'base', label: 'Base' }, { port: 'side', label: 'Lado' }],
+                calculate: (base, side) => 2 * (Math.abs(base) + Math.abs(side))
+            },
+            regularPolygon: {
+                label: 'Polígono regular',
+                inputs: [{ port: 'sideCount', label: 'Nº de lados' }, { port: 'side', label: 'Medida do lado' }],
+                calculate: (sideCount, side) => Number.isInteger(sideCount) && sideCount >= 3 ? sideCount * Math.abs(side) : NaN
+            }
+        };
+    }
+
+    title() { return 'Perímetro'; }
+    shapeOptions() { return Object.entries(this.shapes).map(([value, shape]) => ({ value, label: shape.label })); }
+    currentShape() { return this.shapes[this.shape] || this.shapes.circle; }
+    renderContent() {
+        const shape = this.currentShape();
+        const inputs = shape.inputs.map(input => inputPort(this.id, input.port, input.label, input.acceptType)).join('');
+        return selectRow('perimeter-select', 'Figura', this.shape, this.shapeOptions())
+            + inputs
+            + outputPort(this.id, 'out', 'Perímetro');
+    }
+    bindContentEvents() {
+        this.element.querySelector('.perimeter-select')?.addEventListener('change', event => this.changeShape(event.target.value));
+    }
+    changeShape(nextShape, silent = false) {
+        if (!this.shapes[nextShape] || nextShape === this.shape) return;
+        this.shape = nextShape;
+        const allowedPorts = new Set(this.currentShape().inputs.map(input => input.port));
+        this.engine.connections = this.engine.connections.filter(connection => connection.toNode !== this.id || allowedPorts.has(connection.toPort));
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+        this.engine.drawLines();
+        this.engine.calculateGraph();
+        if (!silent) this.engine.commitHistory();
+    }
+    evaluate() {
+        const shape = this.currentShape();
+        const values = shape.inputs.map(input => this.input(input.port));
+        const value = shape.calculate(...values);
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
+    exportState() { return { shape: this.shape }; }
+    importState(state = {}) {
+        this.shape = this.shapes[state.shape] ? state.shape : 'circle';
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
     }
 }
 
@@ -871,19 +1060,19 @@ class CanvasEngine {
             pi: PiNode,
             euler: EulerNode,
             operation: OperationNode,
+            round: RoundingNode,
+            area: AreaNode,
+            perimeter: PerimeterNode,
             volume: VolumeNode,
             result: ResultNode,
             bifurcation: BifurcationNode,
             distance2d: DistanceNode
         };
         const unaryTypes = new Set([
-            'absolute', 'round', 'floor', 'ceil', 'sqrt', 'sine', 'cosine', 'tangent',
-            'squareArea'
+            'absolute', 'sqrt', 'sine', 'cosine', 'tangent'
         ]);
-        const piGeometryTypes = new Set(['circleArea', 'circleCircumference']);
         const Klass = constructors[type];
         if (Klass) return new Klass(id, x, y, this);
-        if (piGeometryTypes.has(type)) return new PiGeometryNode(id, type, x, y, this);
         if (unaryTypes.has(type)) return new UnaryMathNode(id, type, x, y, this);
         return new MathNode(id, type, x, y, this);
     }
