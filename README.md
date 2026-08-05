@@ -1,356 +1,268 @@
-<p align="center">
-  <a href="https://fazenda-serena.web.app/">
-    <img src="assets/logo.png" width="190" alt="Logotipo do jogo Fazenda Serena">
-  </a>
-</p>
+<div align="center">
 
-<h1 align="center">Fazenda Serena</h1>
+# Node Calculator
 
-<p align="center">
-  <strong>Um jogo idle de agricultura, produção, comércio e evolução para navegador.</strong>
-</p>
+### Editor visual de cálculos baseado em nós
 
-<p align="center">
-  Construa uma fazenda cada vez mais eficiente, descubra novas culturas, administre o estoque,
-  negocie com empresas, desenvolva pesquisas e transforme cada nova jornada em um legado permanente.
-</p>
+Crie expressões matemáticas, operações geométricas e fluxos de cálculo conectando componentes em uma área de trabalho interativa.
 
-<p align="center">
-  <a href="https://fazenda-serena.web.app/"><strong>Jogar Fazenda Serena</strong></a>
-  &nbsp;•&nbsp;
-  <a href="https://fazenda-serena.web.app/privacy.html">Privacidade e cookies</a>
-  &nbsp;•&nbsp;
-  <a href="LICENSE">Licença do projeto</a>
-</p>
+[**Abrir demonstração**](https://kaikdandrade.github.io/NodeCalculator/) · [**Ver repositório**](https://github.com/kaikdandrade/NodeCalculator)
 
-<p align="center">
-  <img alt="Versão 1.0.0" src="https://img.shields.io/badge/versão-1.0.0-52765b?style=flat-square">
-  <img alt="Jogo para navegador" src="https://img.shields.io/badge/plataforma-navegador-52765b?style=flat-square">
-  <img alt="Licença proprietária" src="https://img.shields.io/badge/licença-proprietária-735c3d?style=flat-square">
-  <img alt="Todos os direitos reservados" src="https://img.shields.io/badge/copyright-todos_os_direitos_reservados-735c3d?style=flat-square">
-</p>
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=flat-square&logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=111111)
+![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-222222?style=flat-square&logo=github&logoColor=white)
+
+</div>
 
 ---
 
-## Sobre o jogo
+## Sobre o projeto
 
-**Fazenda Serena** é um jogo incremental de fazenda desenvolvido para a web. A experiência começa com uma pequena produção e cresce progressivamente até se transformar em uma operação agrícola completa, formada por dezenas de culturas, melhorias econômicas, contratos comerciais, pesquisas e bônus permanentes.
+O **Node Calculator** é uma aplicação web para construção visual de cálculos. Em vez de escrever uma expressão completa em uma única linha, o usuário monta o raciocínio por meio de nós conectados.
 
-O jogador acompanha a produção em tempo real, decide o que armazenar ou vender, desenvolve cada plantação individualmente e administra três recursos principais:
+Cada nó representa uma entrada, operação, função matemática, cálculo geométrico ou elemento de organização do fluxo. Quando os valores ou conexões são alterados, os resultados são recalculados e propagados automaticamente pela estrutura criada.
 
-- **Moedas**, utilizadas para adquirir culturas e aprimorar a estrutura da fazenda;
-- **Pontos de pesquisa**, investidos em avanços técnicos e melhorias especializadas;
-- **Pontos de prestígio**, usados em legados que permanecem entre diferentes jornadas.
+O projeto funciona diretamente no navegador e foi desenvolvido com **HTML, CSS e JavaScript puro**, sem dependência de frameworks ou bibliotecas externas.
 
-A versão **1.0.0** representa o primeiro lançamento público estável do projeto e a saída oficial de sua fase beta.
+## Demonstração
 
----
+A versão publicada pode ser utilizada diretamente pelo navegador:
 
-## Experiência de jogo
+### [kaikdandrade.github.io/NodeCalculator](https://kaikdandrade.github.io/NodeCalculator/)
 
-A progressão da Fazenda Serena foi organizada em ciclos conectados. Cada sistema fortalece os demais e cria novas decisões conforme a fazenda cresce.
+A demonstração é hospedada pelo **GitHub Pages** e corresponde à interface disponível neste repositório.
 
-```mermaid
-flowchart LR
-    A[Cultivar] --> B[Armazenar]
-    A --> C[Vender]
-    B --> D[Contratos e pedidos]
-    C --> E[Moedas]
-    D --> E
-    D --> F[Pesquisa]
-    E --> G[Aprimoramentos]
-    F --> H[Avanços tecnológicos]
-    G --> A
-    H --> A
-    A --> I[Experiência da fazenda]
-    I --> J[Novos níveis e culturas]
-    J --> K[Prestígio]
-    K --> L[Legados permanentes]
-    L --> A
-```
+## Principais funcionalidades
 
-### Culturas e produção
+- Editor visual com área de trabalho expansível.
+- Criação de nós por arrastar e soltar.
+- Conexões visuais entre saídas e entradas.
+- Recalculo automático de todo o fluxo.
+- Validação de conexões incompatíveis.
+- Prevenção de ciclos inválidos entre os nós.
+- Entradas e saídas com pré-visualização dos valores.
+- Seleção individual ou múltipla de componentes.
+- Movimentação conjunta dos nós selecionados.
+- Copiar, colar, recortar e excluir.
+- Histórico com ações de desfazer e refazer.
+- Controle de zoom e movimentação da área de trabalho.
+- Pontos de rota ajustáveis nas linhas de conexão.
+- Biblioteca de componentes organizada por categorias.
+- Sistema de favoritos armazenado localmente no navegador.
+- Exportação do fluxo completo como imagem PNG.
+- Interface responsiva para diferentes tamanhos de tela.
+- Suporte à preferência de redução de movimentos do sistema.
 
-O jogo possui **71 culturas**, distribuídas entre folhas e hortaliças, raízes e tubérculos, frutos, pomares, grãos, plantas tropicais, arbustos e culturas industriais.
+## Biblioteca de nós
 
-Cada cultura possui identidade visual própria, nível individual, tempo de crescimento, rendimento, preço de venda e requisito de desbloqueio. A progressão apresenta uma nova cultura a cada cinco níveis da fazenda, ampliando gradualmente as possibilidades de produção.
+### Entradas
 
-<table>
-  <tr>
-    <td align="center"><img src="assets/plants/cenoura.png" width="72" alt="Cenoura"><br><sub>Cenoura</sub></td>
-    <td align="center"><img src="assets/plants/milho.png" width="72" alt="Milho"><br><sub>Milho</sub></td>
-    <td align="center"><img src="assets/plants/morango.png" width="72" alt="Morango"><br><sub>Morango</sub></td>
-    <td align="center"><img src="assets/plants/laranja.png" width="72" alt="Laranja"><br><sub>Laranja</sub></td>
-    <td align="center"><img src="assets/plants/melao.png" width="72" alt="Melão"><br><sub>Melão</sub></td>
-    <td align="center"><img src="assets/plants/cafe.png" width="72" alt="Café"><br><sub>Café</sub></td>
-    <td align="center"><img src="assets/plants/graviola.png" width="72" alt="Graviola"><br><sub>Graviola</sub></td>
-  </tr>
-</table>
+Nós responsáveis por fornecer valores ao restante do fluxo.
 
-### Estoque e mercado
+| Nó | Função |
+|---|---|
+| Número inteiro | Cria de uma a quatro saídas com valores inteiros. |
+| Número decimal | Cria de uma a quatro saídas com valores decimais. |
+| Constante PI | Fornece o valor da constante π. |
+| Constante de Euler | Fornece o valor da constante matemática *e*. |
 
-A produção pode ser guardada em um estoque compartilhado, vendida manualmente ou direcionada à venda automática. A capacidade do estoque pode ser expandida por aprimoramentos, pesquisas e legados permanentes.
+### Operações e funções
 
-Entre os recursos avançados está a **Central atacadista**, que mantém a produção ativa mesmo quando o armazenamento chega ao limite. O excedente passa a ser vendido automaticamente no atacado por uma fração do valor normal, impedindo que a fazenda fique completamente parada.
+Componentes destinados aos cálculos matemáticos gerais.
 
-### Escritório
+| Nó | Operações disponíveis |
+|---|---|
+| Operação | Soma, subtração, multiplicação e divisão, utilizando de duas a quatro entradas. |
+| Resto da divisão | Calcula o módulo de uma divisão. |
+| Potência | Eleva uma base a um expoente. |
+| Raiz enésima | Calcula uma raiz a partir do radicando e do índice. |
+| Raiz quadrada | Calcula a raiz quadrada de um valor. |
+| Porcentagem | Aplica um percentual sobre um valor total. |
+| Logaritmo | Calcula o logaritmo a partir do número e da base. |
+| Média | Calcula a média aritmética entre valores. |
+| Mínimo | Retorna o menor valor recebido. |
+| Máximo | Retorna o maior valor recebido. |
+| Valor absoluto | Retorna o módulo de um número. |
+| Arredondar | Arredonda um valor para cima ou para baixo. |
+| Seno | Calcula o seno de um ângulo em graus. |
+| Cosseno | Calcula o cosseno de um ângulo em graus. |
+| Tangente | Calcula a tangente de um ângulo em graus. |
 
-O Escritório reúne as atividades comerciais e os objetivos de longo prazo:
+### Geometria
 
-- **Contratos:** propostas de empresas com quantidades, prazos e recompensas diferentes;
-- **Pedidos:** sequências progressivas de entregas para cada cultura;
-- **Missões:** séries de objetivos que acompanham produção, vendas, estoque, níveis e prestígios;
-- **Estatísticas:** totais da conta, recordes pessoais, permanências e classificação global.
+Nós que agrupam fórmulas de áreas, perímetros, volumes e distâncias.
 
-Os contratos são divididos em propostas comerciais, emergenciais e de grandes safras. Cada tipo prioriza aspectos diferentes da economia, como valor, prazo ou quantidade de pesquisa recebida.
+| Nó | Cálculos disponíveis |
+|---|---|
+| Área | Círculo, quadrado, retângulo, triângulo, trapézio, losango, paralelogramo e elipse. |
+| Perímetro | Círculo, quadrado, retângulo, triângulo, trapézio, losango, paralelogramo e polígono regular. |
+| Volume | Esfera, cubo, prisma trapezoidal, cilindro e cone. |
+| Hipotenusa | Calcula a hipotenusa a partir dos dois catetos. |
+| Distância entre pontos | Calcula a distância entre dois pontos em um plano cartesiano. |
 
-### Evoluções
+Os cálculos que dependem de π possuem uma entrada específica para a conexão do nó **Constante PI**. Essa restrição mantém o fluxo visualmente coerente e permite que a origem da constante seja identificada.
 
-O Centro de Evoluções é dividido em três áreas:
+### Fluxo
 
-- **Aprimoramentos da fazenda:** melhorias adquiridas com moedas e aplicadas à jornada atual;
-- **Centro de pesquisa:** avanços comprados com pontos de pesquisa;
-- **Legados permanentes:** melhorias de prestígio que sobrevivem ao reinício da fazenda.
+Componentes usados para organizar e finalizar os sinais.
 
-Essas evoluções afetam velocidade de crescimento, rendimento, valor das vendas, capacidade do estoque, custos, experiência, contratos, pedidos e geração passiva de recursos.
+| Nó | Função |
+|---|---|
+| Bifurcação | Replica um valor de entrada em até quatro saídas independentes. |
+| Resultado | Exibe o resultado recebido e também o disponibiliza em uma saída. |
 
-### Prestígio
+## Funcionamento do editor
 
-O prestígio é desbloqueado no nível 40. Ao iniciar uma nova jornada, parte do progresso atual é reiniciada em troca de pontos usados para construir um legado agrícola permanente.
+Os componentes são adicionados a partir da biblioteca lateral. Depois de posicionados na área de trabalho, suas portas podem ser conectadas para criar uma sequência de operações.
 
-Entre os legados estão bônus de produção, capital inicial, capacidade de armazenamento, geração passiva de experiência, geração passiva de pesquisa, venda atacadista e novos espaços para contratos ativos.
+O motor do editor percorre as dependências entre os nós, avalia os valores necessários e atualiza as prévias exibidas nas entradas e saídas. Conexões que formariam dependências circulares são bloqueadas para impedir fluxos matematicamente inválidos.
 
-### Perfil e ranking
+Cada porta de entrada recebe somente uma origem, enquanto uma saída também mantém uma conexão direta. Para distribuir o mesmo valor a diferentes partes do projeto, o fluxo utiliza o nó de **Bifurcação**.
 
-Jogadores conectados podem definir um apelido e escolher um avatar animal para participar do ranking global de prestígio. O perfil público exibe apenas as informações necessárias para a classificação, enquanto o progresso completo permanece associado à conta autenticada.
+As linhas podem receber pontos de rota, permitindo organizar manualmente o caminho visual das conexões em estruturas maiores.
 
-<table>
-  <tr>
-    <td align="center"><img src="assets/avatars/macaw_1.png" width="74" alt="Avatar de arara"><br><sub>Arara</sub></td>
-    <td align="center"><img src="assets/avatars/rhinoceros.png" width="74" alt="Avatar de rinoceronte"><br><sub>Rinoceronte</sub></td>
-    <td align="center"><img src="assets/avatars/fox.png" width="74" alt="Avatar de raposa"><br><sub>Raposa</sub></td>
-    <td align="center"><img src="assets/avatars/butterfly.png" width="74" alt="Avatar de borboleta"><br><sub>Borboleta</sub></td>
-    <td align="center"><img src="assets/avatars/panda.png" width="74" alt="Avatar de panda"><br><sub>Panda</sub></td>
-    <td align="center"><img src="assets/avatars/frog_1.png" width="74" alt="Avatar de sapo"><br><sub>Sapo</sub></td>
-    <td align="center"><img src="assets/avatars/otter.png" width="74" alt="Avatar de lontra"><br><sub>Lontra</sub></td>
-  </tr>
-</table>
+## Interações e atalhos
 
----
+| Ação | Controle |
+|---|---|
+| Mover a área de trabalho | Arrastar uma região vazia com o botão esquerdo ou central do mouse |
+| Aplicar zoom | Roda do mouse ou botões `−` e `+` |
+| Selecionar vários nós | `Ctrl` ou `Cmd` + arrastar na área vazia |
+| Adicionar ou remover um nó da seleção | `Shift` + clique |
+| Copiar | `Ctrl/Cmd + C` |
+| Colar | `Ctrl/Cmd + V` |
+| Recortar | `Ctrl/Cmd + X` |
+| Excluir | `Delete` ou `Backspace` |
+| Desfazer | `Ctrl/Cmd + Z` |
+| Refazer | `Ctrl/Cmd + Y` ou `Ctrl/Cmd + Shift + Z` |
+| Adicionar ponto de rota | Clique duplo sobre uma conexão |
+| Remover ponto de rota | `Ctrl/Cmd` + clique no ponto |
+| Desconectar uma porta ou linha | `Ctrl/Cmd` + clique |
+| Exportar o fluxo | Botão **Exportar PNG** |
 
-## Identidade visual e sonora
+## Exportação em PNG
 
-A interface foi criada para transmitir uma atmosfera tranquila sem abandonar a sensação de crescimento constante de um jogo incremental. O projeto combina cartões de informação, cores naturais, imagens próprias para as culturas, navegação por ícones e animações ambientais discretas.
+A exportação gera uma imagem contendo os nós, os valores exibidos e as conexões do fluxo. O enquadramento é calculado a partir dos componentes existentes, independentemente da posição atual da câmera ou do nível de zoom utilizado no editor.
 
-O plano de fundo utiliza folhas sazonais e elementos animados para representar diferentes épocas do ano. A interface também foi adaptada para computadores, tablets e celulares, reorganizando navegação, cartões e painéis de acordo com o espaço disponível.
+Esse recurso permite registrar, apresentar ou compartilhar visualmente uma estrutura de cálculo criada no projeto.
 
-<table>
-  <tr>
-    <td align="center"><img src="assets/icons/seedling-pot.png" width="58" alt="Ícone da fazenda"><br><sub>Fazenda</sub></td>
-    <td align="center"><img src="assets/icons/warehouse.png" width="58" alt="Ícone do estoque"><br><sub>Estoque</sub></td>
-    <td align="center"><img src="assets/icons/tools.png" width="58" alt="Ícone de evoluções"><br><sub>Evoluções</sub></td>
-    <td align="center"><img src="assets/icons/commercial-contract.png" width="58" alt="Ícone de contratos"><br><sub>Contratos</sub></td>
-    <td align="center"><img src="assets/icons/books.png" width="58" alt="Ícone de pesquisa"><br><sub>Pesquisa</sub></td>
-    <td align="center"><img src="assets/icons/prestige.png" width="58" alt="Ícone de prestígio"><br><sub>Prestígio</sub></td>
-    <td align="center"><img src="assets/icons/settings.png" width="58" alt="Ícone de configurações"><br><sub>Configurações</sub></td>
-  </tr>
-</table>
+## Favoritos
 
-A ambientação sonora inclui **11 músicas de fundo** e **13 efeitos sonoros**, cobrindo navegação, compra de culturas, aprimoramentos, recompensas, vendas, contratos, aumento de nível, prestígio e movimentação dos contadores de recursos.
+Qualquer componente da biblioteca pode ser marcado como favorito. Os itens selecionados passam a aparecer em uma seção de acesso rápido no topo da barra lateral.
 
-O motor de áudio possui controles independentes para volume geral, música e efeitos. As preferências são mantidas no save do jogador, e o volume inicial da música foi equilibrado para não competir com a interface.
+A lista de favoritos é salva no `localStorage` do navegador. Essa persistência é limitada às preferências da biblioteca e não representa um salvamento automático do fluxo montado na área de trabalho.
 
----
-
-## Composição do projeto
-
-Na versão 1.0.0, o repositório contém **210 arquivos principais**. A maior parte do tamanho do projeto está concentrada nos recursos audiovisuais, especialmente nas músicas em formato WAV.
-
-| Grupo | Conteúdo | Quantidade aproximada |
-| --- | --- | ---: |
-| Culturas | Ilustrações PNG utilizadas nos cartões e desbloqueios | 71 |
-| Avatares | Personagens animais selecionáveis no perfil | 40 |
-| Ícones | Navegação, recursos, empresas, ações e melhorias | 42 |
-| Músicas | Faixas ambientais reproduzidas em loop | 11 |
-| Efeitos sonoros | Sons de interface, recompensas e progressão | 13 |
-| JavaScript | Motor, dados, interface e integrações | 12 arquivos |
-| CSS | Interface principal, monetização e privacidade | 3 arquivos |
-
-Os recursos da pasta `assets/` representam mais de 99% do tamanho total do projeto. Os arquivos HTML, CSS e JavaScript concentram as regras, a interface e as integrações, mas ocupam uma parcela muito menor do armazenamento.
-
----
-
-## Organização dos arquivos
+## Estrutura do projeto
 
 ```text
-FazendaSerena/
-├── assets/
-│   ├── avatars/           # Avatares animais usados no perfil e no ranking
-│   ├── icons/             # Ícones da interface, recursos, empresas e sistemas
-│   ├── plants/            # Ilustrações individuais das 71 culturas
-│   ├── sounds/
-│   │   └── music/         # Músicas de fundo reproduzidas em loop
-│   ├── autumn.png         # Folhas e elementos da estação de outono
-│   ├── spring.png         # Folhas e elementos da estação de primavera
-│   ├── summer.png         # Folhas e elementos da estação de verão
-│   ├── winter.png         # Folhas e elementos da estação de inverno
-│   └── logo.png           # Identidade principal do Fazenda Serena
-│
-├── css/
-│   ├── style.css          # Design do jogo, componentes, animações e responsividade
-│   ├── monetization.css   # Blocos de publicidade e interface de consentimento
-│   └── privacy.css        # Apresentação da Política de Privacidade
-│
-├── js/
-│   ├── GameEngine.js      # Estado, economia, produção e regras centrais do jogo
-│   ├── main.js            # Renderização da interface e interação com o jogador
-│   ├── data.js            # Culturas, melhorias, pesquisas, prestígios e missões
-│   ├── firebaseManager.js # Autenticação, save em nuvem e ranking global
-│   ├── firebase-config.js # Configuração pública do aplicativo Firebase
-│   ├── soundEngine.js     # Música, efeitos, canais e preferências de volume
-│   ├── ambientBackground.js # Folhas sazonais, orbes e ambiente animado
-│   ├── avatars.js         # Catálogo e identificação dos avatares disponíveis
-│   ├── privacyConsent.js  # Preferências de cookies e Google Consent Mode
-│   ├── adsenseManager.js  # Carregamento e controle dos espaços publicitários
-│   ├── adsense-config.js  # Identificadores públicos da integração com anúncios
-│   └── appConfig.js       # Versão oficial e configurações globais centralizadas
-│
-├── index.html             # Estrutura principal da aplicação
-├── privacy.html           # Política de Privacidade e informações sobre cookies
-├── firestore.rules        # Regras de acesso aos dados armazenados no Firestore
-├── firebase.json          # Configuração de Hosting e cabeçalhos da aplicação
-├── ads.txt                # Declaração pública de vendedores autorizados de anúncios
-├── robots.txt             # Orientações para mecanismos de busca
-├── sitemap.xml            # Endereços públicos indexáveis do projeto
-├── CHANGELOG.md           # Histórico das versões e alterações do jogo
-├── LICENSE                # Licença proprietária e condições de uso
-└── README.md              # Apresentação geral do Fazenda Serena
+NodeCalculator/
+├── favicon.ico
+├── index.html
+├── script.js
+└── style.css
 ```
 
-### Núcleo JavaScript
+### `index.html`
 
-O projeto utiliza JavaScript modularizado por responsabilidade, sem concentrar toda a aplicação em um único arquivo:
+Define a estrutura da aplicação:
 
-| Arquivo | Responsabilidade no projeto |
-| --- | --- |
-| `GameEngine.js` | Mantém o estado do jogo e executa produção, vendas, experiência, contratos, pedidos, missões, pesquisas e prestígio. |
-| `main.js` | Conecta o motor à página, cria os cartões, atualiza contadores, abre modais e responde às ações do jogador. |
-| `data.js` | Centraliza o conteúdo balanceável: culturas, custos, recompensas, empresas, melhorias e objetivos. |
-| `firebaseManager.js` | Controla o login com Google, a sincronização do save, o perfil público e o ranking de prestígio. |
-| `soundEngine.js` | Gerencia músicas, efeitos simultâneos, transições e níveis de volume. |
-| `ambientBackground.js` | Produz os movimentos visuais do cenário sem interferir nas regras da fazenda. |
-| `privacyConsent.js` | Registra as escolhas de cookies e comunica o consentimento aos serviços do Google. |
-| `adsenseManager.js` | Inicializa os espaços de anúncios quando as condições necessárias estão disponíveis. |
-| `appConfig.js` | Atua como fonte única da versão pública e das configurações compartilhadas. |
+- biblioteca lateral de componentes;
+- categorias e botões dos nós;
+- área principal do editor;
+- painel de ações;
+- controles de zoom e histórico;
+- camada SVG utilizada pelas conexões;
+- elementos de seleção e mensagens da interface.
 
-### Camada de estilos
+### `style.css`
 
-O CSS principal reúne o sistema visual do jogo, incluindo cartões, navegação, cabeçalhos, barras de progresso, janelas modais, painéis de evolução, escritório, estoque, perfil e adaptações responsivas.
+Concentra toda a apresentação visual:
 
-Os estilos relacionados a publicidade e privacidade ficam separados para que esses componentes tenham manutenção independente da interface principal.
+- tema escuro;
+- layout da barra lateral e da área de trabalho;
+- identidade visual das categorias;
+- aparência dos nós, portas e conexões;
+- estados de seleção e interação;
+- painel de ações;
+- notificações;
+- barras de rolagem personalizadas;
+- adaptações para telas menores;
+- tratamento para usuários que preferem movimentos reduzidos.
 
----
+### `script.js`
 
-## Arquitetura da aplicação
+Contém o funcionamento completo do editor:
 
-```mermaid
-flowchart TD
-    HTML[index.html] --> UI[main.js]
-    UI --> ENGINE[GameEngine.js]
-    ENGINE --> DATA[data.js]
-    UI --> AUDIO[soundEngine.js]
-    UI --> AMBIENT[ambientBackground.js]
-    UI --> FIREBASE[firebaseManager.js]
-    FIREBASE --> AUTH[Firebase Authentication]
-    FIREBASE --> STORE[Cloud Firestore]
-    CONSENT[privacyConsent.js] --> ADS[Google AdSense]
-    ADSMANAGER[adsenseManager.js] --> ADS
-    CONFIG[appConfig.js] --> UI
-    CONFIG --> ENGINE
-```
+- classes dos diferentes tipos de nó;
+- criação, movimentação e seleção dos componentes;
+- gerenciamento de entradas e saídas;
+- validação das conexões;
+- avaliação e propagação dos cálculos;
+- desenho das linhas em SVG;
+- pontos de rota;
+- zoom e movimentação do canvas;
+- favoritos;
+- área de transferência interna;
+- histórico de alterações;
+- exportação do fluxo em PNG;
+- atalhos de teclado e mensagens da interface.
 
-A interface funciona no navegador e mantém as regras econômicas separadas da renderização visual. Essa divisão permite que o motor atualize a fazenda, enquanto a camada de interface apresenta o estado ao jogador e encaminha suas ações.
+### `favicon.ico`
 
----
+Ícone utilizado pela página e pelas abas do navegador.
 
-## Tecnologias e serviços
+## Arquitetura
 
-### HTML, CSS e JavaScript
+O projeto utiliza uma arquitetura orientada a componentes em JavaScript.
 
-A base do jogo foi desenvolvida com tecnologias nativas da web. O HTML define a estrutura acessível das telas, o CSS constrói a identidade visual e os comportamentos responsivos, e o JavaScript executa o motor incremental e as interações.
+A classe base dos nós reúne comportamentos comuns, como renderização, identificação, posicionamento, leitura das entradas, atualização das prévias e serialização do estado. Cada tipo específico de componente estende essa base e implementa sua própria interface e regra de cálculo.
 
-### Firebase Hosting
+O `CanvasEngine` centraliza a coordenação da aplicação, mantendo:
 
-A versão pública é distribuída pelo Firebase Hosting e está disponível em:
+- o conjunto de nós;
+- as conexões;
+- a seleção atual;
+- o histórico;
+- a área de transferência;
+- a posição e o zoom da câmera;
+- os favoritos;
+- a avaliação do grafo;
+- a exportação visual.
 
-**[fazenda-serena.web.app](https://fazenda-serena.web.app/)**
+Essa organização permite que novos tipos de cálculo sejam adicionados preservando o comportamento geral do editor.
 
-### Firebase Authentication
+## Tecnologias
 
-O projeto utiliza o **Firebase Authentication** com login pelo Google. A autenticação identifica o jogador, permite associar seu progresso a uma conta e habilita a participação no ranking global quando o perfil é configurado.
+- **HTML5** para a estrutura semântica da interface.
+- **CSS3** para o design, responsividade e estados visuais.
+- **JavaScript ES6+** para os componentes, cálculos e interações.
+- **SVG** para o desenho dinâmico das conexões.
+- **Canvas API** para a geração da imagem exportada.
+- **Local Storage API** para armazenar os componentes favoritos.
+- **GitHub Pages** para a publicação da demonstração.
 
-### Cloud Firestore
+## Interface e responsividade
 
-O **Cloud Firestore** armazena o save em nuvem e os dados públicos necessários para o ranking. As regras de segurança separam o progresso privado de cada conta das informações públicas exibidas na classificação.
+A aplicação utiliza uma interface escura, com cores específicas para distinguir as categorias:
 
-Jogadores não autenticados podem conhecer o jogo como visitantes, enquanto contas conectadas recebem sincronização automática do progresso.
+- verde para entradas;
+- azul para operações;
+- ciano para geometria;
+- laranja para elementos de fluxo.
 
-### Google AdSense
+Em telas menores, a biblioteca passa a funcionar como um painel lateral retrátil e os controles são redimensionados para preservar a área disponível ao editor.
 
-A monetização do projeto utiliza **Google AdSense**. Os espaços publicitários foram integrados à interface para apoiar a manutenção do jogo sem fazer parte das mecânicas de progressão.
+O projeto também utiliza atributos de acessibilidade em botões, painéis, entradas e regiões da aplicação, além de respeitar a configuração `prefers-reduced-motion` do sistema operacional.
 
-O arquivo `ads.txt` informa publicamente ao ecossistema de publicidade quais vendedores estão autorizados a representar o site.
+## Repositório
 
-### Cookies e consentimento
+O código-fonte está disponível em:
 
-O Fazenda Serena utiliza cookies necessários ao funcionamento das preferências e integrações do site. A publicidade faz parte da operação da versão pública, enquanto a análise de uso pode ser configurada pelo visitante.
+### [github.com/kaikdandrade/NodeCalculator](https://github.com/kaikdandrade/NodeCalculator)
 
-A página de Privacidade descreve as categorias utilizadas, os serviços externos envolvidos e as formas de gerenciar as preferências disponíveis.
+## Autoria
 
----
+Projeto desenvolvido e mantido por [@kaikdandrade](https://github.com/kaikdandrade).
 
-## Salvamento e dados do jogador
-
-O save reúne o estado econômico e a progressão da fazenda, incluindo moedas, culturas adquiridas, níveis, estoque, evoluções, contratos, pedidos, missões, estatísticas, perfil e preferências de áudio.
-
-Quando o jogador está autenticado, esse estado é sincronizado com o Firestore. O sistema também controla a versão do save para preservar a compatibilidade entre atualizações do jogo.
-
-O ranking utiliza uma representação pública reduzida, composta somente pelos dados necessários para identificar e posicionar o jogador, como apelido, avatar e prestígio.
-
----
-
-## Versão
-
-A versão atual é **1.0.0 — Release**.
-
-A identificação pública da versão é centralizada em `js/appConfig.js`. Essa informação é reutilizada pela interface, pelo motor e pelos dados salvos, evitando referências divergentes espalhadas pelo código.
-
----
-
-## Direitos autorais
-
-**Fazenda Serena é um projeto proprietário protegido por direitos autorais.**
-
-A presença do código-fonte neste repositório não concede autorização para copiar, modificar, redistribuir, republicar, hospedar, vender ou utilizar comercialmente o jogo, suas imagens, seus áudios, sua identidade visual ou partes de sua implementação.
-
-O acesso público ao repositório tem finalidade de apresentação, acompanhamento do desenvolvimento e registro do projeto. As condições completas estão descritas no arquivo [`LICENSE`](LICENSE).
-
-Componentes e serviços de terceiros permanecem sujeitos aos termos e licenças de seus respectivos proprietários.
-
----
-
-## Projeto oficial
-
-- **Jogo:** [fazenda-serena.web.app](https://fazenda-serena.web.app/)
-- **Repositório:** [github.com/kaikedandrade/paisagemserena](https://github.com/kaikedandrade/paisagemserena)
-- **Privacidade:** [fazenda-serena.web.app/privacy.html](https://fazenda-serena.web.app/privacy.html)
-- **Versão:** 1.0.0
-
-<p align="center">
-  <img src="assets/logo.png" width="96" alt="Fazenda Serena">
-</p>
-
-<p align="center">
-  <strong>Fazenda Serena</strong><br>
-  Cultive. Evolua. Construa um legado.
-</p>
+A disponibilidade pública do repositório serve para apresentação e acompanhamento do projeto. Para reutilização, redistribuição ou incorporação do código em outros trabalhos, consulte os termos definidos pelo autor e os arquivos legais existentes no repositório.
