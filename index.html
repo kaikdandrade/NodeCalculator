@@ -48,11 +48,10 @@
     <main class="workspace" id="workspace" aria-label="Área de edição do fluxo">
         <div class="workspace-topbar">
             <div><input id="flowTitle" type="text" value="Meu fluxo" maxlength="60" aria-label="Nome do fluxo" title="Clique para renomear"><span id="zoomLabel">100%</span></div>
-            <p>Shift + clique seleciona vários nós</p>
         </div>
 
         <section class="action-menu" aria-label="Ações do fluxo">
-            <div class="menu-heading"><div><small>Ações do fluxo</small><strong id="selectionStatus">Nenhum nó selecionado</strong></div></div>
+            <div class="menu-heading"><div><small>Ações do fluxo</small><strong id="selectionStatus">Nenhum elemento selecionado</strong></div></div>
             <div class="action-grid">
                 <button id="btn-copy" title="Copiar (Ctrl+C)">Copiar</button>
                 <button id="btn-paste" title="Colar (Ctrl+V)">Colar</button>
@@ -76,6 +75,7 @@
             <div id="groups-layer"></div>
             <svg id="connections" aria-hidden="true"></svg>
         </div>
+        <div id="selectionBox" aria-hidden="true"></div>
         <div id="toast" role="status" aria-live="polite"></div>
     </main>
     <script src="script.js"></script>

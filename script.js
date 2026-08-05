@@ -129,26 +129,31 @@ class BifurcationNode extends NodeComponent {
 
 class CanvasEngine {
     constructor() {
-        this.nodes = new Map(); this.connections = []; this.selectedNodes = new Set(); this.groups = new Map();
+        this.nodes = new Map(); this.connections = []; this.selectedNodes = new Set(); this.selectedGroups = new Set(); this.groups = new Map();
         this.clipboard = []; this.history = []; this.historyIndex = -1; this.evaluationStack = new Set();
         this.canvas = document.getElementById('canvas'); this.svg = document.getElementById('connections'); this.workspace = document.getElementById('workspace');
-        this.scale = 1; this.pan = { x: -2000, y: -2000 }; this.toastTimer = null; this.isRestoring = false;
+        this.scale = 1; this.pan = { x: -2000, y: -2000 }; this.toastTimer = null; this.isRestoring = false; this.spacePressed = false;
         this.bindEvents(); this.applyTransform(); this.updateSelectionUI(); this.commitHistory();
     }
     bindEvents() {
         document.querySelectorAll('.drag-btn').forEach(button => button.addEventListener('mousedown', event => this.startGhostDrag(event, button.dataset.type)));
         this.workspace.addEventListener('mousedown', event => {
             if (event.target.classList.contains('port-out')) this.startConnection(event);
-            else if (event.target === this.workspace || event.target === this.canvas || event.target.id === 'groups-layer') { this.clearSelection(); this.startPan(event); }
+            else if (!event.target.closest('.node, .group-box, .action-menu, .workspace-topbar')) {
+                if (event.button === 1 || (event.button === 0 && this.spacePressed)) this.startPan(event);
+                else if (event.button === 0) this.startMarqueeSelection(event);
+            }
         });
-        this.workspace.addEventListener('wheel', event => { event.preventDefault(); this.zoomBy(event.deltaY > 0 ? .9 : 1.1, event.clientX, event.clientY); }, { passive: false });
-        const actions = { 'btn-copy': () => this.copySelected(), 'btn-paste': () => this.paste(), 'btn-delete': () => this.deleteSelected(), 'btn-group': () => this.groupSelected(), 'btn-ungroup': () => this.ungroupSelected(), 'btn-zoom-in': () => this.zoomBy(1.15), 'btn-zoom-out': () => this.zoomBy(.87), 'btn-undo': () => this.undo(), 'btn-redo': () => this.redo() };
+        this.workspace.addEventListener('wheel', event => { event.preventDefault(); this.zoomBy(event.deltaY > 0 ? -.05 : .05, event.clientX, event.clientY); }, { passive: false });
+        const actions = { 'btn-copy': () => this.copySelected(), 'btn-paste': () => this.paste(), 'btn-delete': () => this.deleteSelected(), 'btn-group': () => this.groupSelected(), 'btn-ungroup': () => this.ungroupSelected(), 'btn-zoom-in': () => this.zoomBy(.05), 'btn-zoom-out': () => this.zoomBy(-.05), 'btn-undo': () => this.undo(), 'btn-redo': () => this.redo() };
         Object.entries(actions).forEach(([id, handler]) => document.getElementById(id).addEventListener('click', handler));
         document.getElementById('flowTitle').addEventListener('change', event => { event.target.value = event.target.value.trim() || 'Meu fluxo'; this.commitHistory(); });
         window.addEventListener('resize', () => this.drawLines());
         window.addEventListener('keydown', event => this.handleShortcut(event));
+        window.addEventListener('keyup', event => { if (event.code === 'Space') this.spacePressed = false; });
     }
     handleShortcut(event) {
+        if (event.code === 'Space' && !event.target.matches('input')) { this.spacePressed = true; event.preventDefault(); return; }
         if (event.target.matches('input')) return;
         const modifier = event.ctrlKey || event.metaKey;
         if (modifier && event.key.toLowerCase() === 'c') { event.preventDefault(); this.copySelected(); }
@@ -173,48 +178,69 @@ class CanvasEngine {
         return node;
     }
     selectNode(node, additive = false) {
-        const group = [...this.groups.values()].find(item => item.nodeIds.includes(node.id));
         if (additive) this.selectedNodes.has(node) ? this.selectedNodes.delete(node) : this.selectedNodes.add(node);
-        else if (group) { this.selectedNodes.clear(); group.nodeIds.forEach(id => { const member = this.nodes.get(id); if (member) this.selectedNodes.add(member); }); }
-        else if (!this.selectedNodes.has(node) || this.selectedNodes.size > 1) { this.selectedNodes.clear(); this.selectedNodes.add(node); }
+        else { this.selectedNodes.clear(); this.selectedGroups.clear(); this.selectedNodes.add(node); }
         this.updateSelectionUI();
     }
-    clearSelection() { this.selectedNodes.clear(); this.updateSelectionUI(); }
+    selectGroup(group, additive = false) {
+        if (!additive) { this.selectedNodes.clear(); this.selectedGroups.clear(); }
+        if (additive && this.selectedGroups.has(group.id)) this.selectedGroups.delete(group.id); else this.selectedGroups.add(group.id);
+        this.updateSelectionUI();
+    }
+    clearSelection() { this.selectedNodes.clear(); this.selectedGroups.clear(); this.updateSelectionUI(); }
     updateSelectionUI() {
         this.nodes.forEach(node => node.element.classList.toggle('selected', this.selectedNodes.has(node)));
-        const count = this.selectedNodes.size;
-        document.getElementById('selectionStatus').textContent = count ? `${count} nó${count > 1 ? 's' : ''} selecionado${count > 1 ? 's' : ''}` : 'Nenhum nó selecionado';
-        document.getElementById('btn-group').disabled = count < 2;
-        document.getElementById('btn-ungroup').disabled = ![...this.groups.values()].some(group => group.nodeIds.some(id => this.selectedNodes.has(this.nodes.get(id))));
-        document.getElementById('btn-copy').disabled = count === 0; document.getElementById('btn-delete').disabled = count === 0;
+        document.querySelectorAll('.group-box').forEach(box => box.classList.toggle('selected', this.selectedGroups.has(box.dataset.groupId)));
+        const nodeCount = this.selectedNodes.size, groupCount = this.selectedGroups.size, total = nodeCount + groupCount;
+        document.getElementById('selectionStatus').textContent = total ? [nodeCount ? `${nodeCount} nó${nodeCount > 1 ? 's' : ''}` : '', groupCount ? `${groupCount} grupo${groupCount > 1 ? 's' : ''}` : ''].filter(Boolean).join(' e ') + ' selecionado' + (total > 1 ? 's' : '') : 'Nenhum elemento selecionado';
+        document.getElementById('btn-group').disabled = nodeCount < 2 || groupCount > 0;
+        document.getElementById('btn-ungroup').disabled = groupCount === 0 && ![...this.groups.values()].some(group => group.nodeIds.some(id => this.selectedNodes.has(this.nodes.get(id))));
+        document.getElementById('btn-copy').disabled = total === 0; document.getElementById('btn-delete').disabled = total === 0;
     }
-    applyTransform() { this.canvas.style.transform = `translate(${this.pan.x}px, ${this.pan.y}px) scale(${this.scale})`; document.getElementById('zoomLabel').textContent = `${Math.round(this.scale * 100)}%`; }
-    zoomBy(factor, clientX, clientY) {
+    applyTransform() { this.canvas.style.transform = `translate(${this.pan.x}px, ${this.pan.y}px) scale(${this.scale})`; document.getElementById('zoomLabel').textContent = `${Math.round(this.scale * 100)}%`; document.getElementById('btn-zoom-out').disabled = this.scale <= .5; document.getElementById('btn-zoom-in').disabled = this.scale >= 1.5; }
+    zoomBy(delta, clientX, clientY) {
         const rect = this.workspace.getBoundingClientRect(); const x = clientX ?? rect.left + rect.width / 2; const y = clientY ?? rect.top + rect.height / 2;
-        const old = this.scale; const next = Math.min(2, Math.max(.3, old * factor));
+        const old = this.scale; const next = Math.min(1.5, Math.max(.5, Math.round((old + delta) * 20) / 20));
+        if (next === old) return;
         const localX = (x - rect.left - this.pan.x) / old; const localY = (y - rect.top - this.pan.y) / old;
         this.pan.x = x - rect.left - localX * next; this.pan.y = y - rect.top - localY * next; this.scale = next;
         this.applyTransform(); this.drawLines();
     }
     startPan(event) {
-        if (event.button !== 0) return;
+        if (event.button !== 0 && event.button !== 1) return; event.preventDefault();
         const origin = { x: event.clientX, y: event.clientY, panX: this.pan.x, panY: this.pan.y };
         const move = e => { this.pan.x = origin.panX + e.clientX - origin.x; this.pan.y = origin.panY + e.clientY - origin.y; this.applyTransform(); };
         const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     }
+    startMarqueeSelection(event) {
+        event.preventDefault(); const workspaceRect = this.workspace.getBoundingClientRect(), box = document.getElementById('selectionBox');
+        const start = { x: event.clientX, y: event.clientY }; const base = event.shiftKey ? new Set(this.selectedNodes) : new Set(); let moved = false;
+        if (!event.shiftKey) { this.selectedNodes.clear(); this.selectedGroups.clear(); this.updateSelectionUI(); }
+        const move = current => {
+            const left = Math.min(start.x, current.clientX), top = Math.min(start.y, current.clientY), right = Math.max(start.x, current.clientX), bottom = Math.max(start.y, current.clientY);
+            moved ||= Math.abs(current.clientX - start.x) > 3 || Math.abs(current.clientY - start.y) > 3;
+            Object.assign(box.style, { left: `${left - workspaceRect.left}px`, top: `${top - workspaceRect.top}px`, width: `${right - left}px`, height: `${bottom - top}px` }); box.classList.toggle('visible', moved);
+            if (!moved) return; this.selectedNodes = new Set(base);
+            this.nodes.forEach(node => { const rect = node.element.getBoundingClientRect(); if (rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top) this.selectedNodes.add(node); });
+            this.updateSelectionUI();
+        };
+        const up = () => { box.classList.remove('visible'); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (!moved && !event.shiftKey) this.clearSelection(); };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    }
     startNodeDrag(event, anchor) {
-        if (event.button !== 0) return; event.stopPropagation(); this.selectNode(anchor, event.shiftKey);
+        if (event.button !== 0) return; event.stopPropagation();
+        if (!this.selectedNodes.has(anchor) || event.shiftKey) this.selectNode(anchor, event.shiftKey); else { this.selectedGroups.clear(); this.updateSelectionUI(); }
         const moving = this.selectedNodes.has(anchor) ? [...this.selectedNodes] : [anchor];
         const initial = moving.map(node => ({ node, x: node.x, y: node.y })); const start = { x: event.clientX, y: event.clientY }; let changed = false;
-        const move = e => { const dx = (e.clientX - start.x) / this.scale, dy = (e.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; initial.forEach(item => { item.node.x = item.x + dx; item.node.y = item.y + dy; item.node.element.style.left = `${item.node.x}px`; item.node.element.style.top = `${item.node.y}px`; }); this.renderGroups(); this.drawLines(); };
-        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed && moving.length === 1 && ![...this.groups.values()].some(group => group.nodeIds.includes(anchor.id))) this.addNodeToGroupAt(anchor); if (changed) this.commitHistory(); };
+        const move = e => { const dx = (e.clientX - start.x) / this.scale, dy = (e.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; initial.forEach(item => { item.node.x = item.x + dx; item.node.y = item.y + dy; item.node.element.style.left = `${item.node.x}px`; item.node.element.style.top = `${item.node.y}px`; }); this.drawLines(); };
+        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) { moving.forEach(node => this.reassignNodeByPosition(node)); this.renderGroups(); this.commitHistory(); } };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     }
     startGhostDrag(event, type) {
         event.preventDefault(); const previewNode = this.instantiateNode(type, `preview_${Date.now()}`, 0, 0); const ghost = previewNode.buildHTML(); ghost.classList.add('ghost-mode'); document.body.appendChild(ghost);
-        const move = e => { ghost.style.left = `${e.clientX + 12}px`; ghost.style.top = `${e.clientY + 12}px`; const point = this.clientToCanvas(e.clientX, e.clientY); this.highlightGroupAt(point.x, point.y); }; move(event);
-        const up = e => { ghost.remove(); this.highlightGroupAt(null, null); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); const rect = this.workspace.getBoundingClientRect(); if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) { const x = (e.clientX - rect.left - this.pan.x) / this.scale - 105; const y = (e.clientY - rect.top - this.pan.y) / this.scale - 22; const group = this.groupAtPoint(x + 105, y + 45); this.createNode(type, x, y, { groupId: group?.id, silent: true }); this.renderGroups(); this.calculateGraph(); this.commitHistory(); if (group) this.showToast(`Nó adicionado a “${group.name}”.`); } };
+        const move = e => { ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px`; const point = this.clientToCanvas(e.clientX, e.clientY); this.highlightGroupAt(point.x, point.y); }; move(event);
+        const up = e => { const previewHeight = ghost.offsetHeight || 100; ghost.remove(); this.highlightGroupAt(null, null); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); const rect = this.workspace.getBoundingClientRect(); if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) { const point = this.clientToCanvas(e.clientX, e.clientY), x = point.x - 105, y = point.y - previewHeight / 2; const group = this.groupAtPoint(point.x, point.y); this.createNode(type, x, y, { groupId: group?.id, silent: true }); this.renderGroups(); this.calculateGraph(); this.commitHistory(); if (group) this.showToast(`Nó adicionado a “${group.name}”.`); } };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     }
     clientToCanvas(clientX, clientY) { const rect = this.workspace.getBoundingClientRect(); return { x: (clientX - rect.left - this.pan.x) / this.scale, y: (clientY - rect.top - this.pan.y) / this.scale }; }
@@ -259,30 +285,73 @@ class CanvasEngine {
         const value = this.evaluateNode(source.id)[connection.fromPort] ?? 0;
         const preview = document.getElementById(`prev_${port}_${nodeId}`); if (preview) preview.textContent = source.format(value); return value;
     }
-    copySelected() { if (!this.selectedNodes.size) return; const selectedIds = new Set([...this.selectedNodes].map(node => node.id)); this.clipboard = [...this.selectedNodes].map(node => ({ ...node.serialize(), oldId: node.id })); this.clipboardConnections = this.connections.filter(c => selectedIds.has(c.fromNode) && selectedIds.has(c.toNode)); this.showToast(`${this.clipboard.length} nó(s) copiado(s).`); document.getElementById('btn-paste').disabled = false; }
-    paste() {
-        if (!this.clipboard.length) { this.showToast('Nada para colar.'); return; }
-        const idMap = new Map(); this.clearSelection();
-        this.clipboard.forEach(data => { const node = this.createNode(data.type, data.x + 28, data.y + 28, { state: data.state, silent: true }); idMap.set(data.oldId, node.id); this.selectedNodes.add(node); data.x += 28; data.y += 28; });
-        (this.clipboardConnections || []).forEach(c => this.connections.push({ ...c, fromNode: idMap.get(c.fromNode), toNode: idMap.get(c.toNode) }));
-        this.updateSelectionUI(); this.drawLines(); this.calculateGraph(); this.commitHistory();
+    copySelected() {
+        const chosenGroups = [...this.selectedGroups].map(id => this.groups.get(id)).filter(Boolean), nodeIds = new Set([...this.selectedNodes].map(node => node.id));
+        chosenGroups.forEach(group => group.nodeIds.forEach(id => nodeIds.add(id))); if (!nodeIds.size && !chosenGroups.length) return;
+        this.clipboard = {
+            nodes: [...nodeIds].map(id => ({ oldId: id, ...this.nodes.get(id).serialize() })),
+            connections: this.connections.filter(connection => nodeIds.has(connection.fromNode) && nodeIds.has(connection.toNode)).map(connection => ({ ...connection })),
+            groups: chosenGroups.map(group => ({ ...group, nodeIds: [...group.nodeIds] }))
+        };
+        this.pasteOffset = 0; this.showToast(`${nodeIds.size} nó(s) e ${chosenGroups.length} grupo(s) copiado(s).`); document.getElementById('btn-paste').disabled = false;
     }
-    deleteSelected() { if (!this.selectedNodes.size) return; const ids = new Set([...this.selectedNodes].map(node => node.id)); ids.forEach(id => { this.nodes.get(id)?.element.remove(); this.nodes.delete(id); }); this.connections = this.connections.filter(c => !ids.has(c.fromNode) && !ids.has(c.toNode)); this.groups.forEach((group, id) => { group.nodeIds = group.nodeIds.filter(nodeId => !ids.has(nodeId)); if (group.nodeIds.length < 2) this.groups.delete(id); }); this.clearSelection(); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.commitHistory(); }
-    groupSelected() { if (this.selectedNodes.size < 2) return; const ids = [...this.selectedNodes].map(node => node.id); this.groups.forEach(group => { group.nodeIds = group.nodeIds.filter(id => !ids.includes(id)); }); const id = `group_${Date.now()}`, number = this.groups.size + 1; this.groups.set(id, { id, name: `Grupo ${number}`, nodeIds: ids }); this.cleanupGroups(); this.renderGroups(); this.updateSelectionUI(); this.commitHistory(); this.showToast('Grupo criado. Clique no nome para renomear.'); }
-    ungroupSelected() { const ids = new Set([...this.selectedNodes].map(node => node.id)); let removed = 0; this.groups.forEach((group, id) => { if (group.nodeIds.some(nodeId => ids.has(nodeId))) { this.groups.delete(id); removed++; } }); if (removed) { this.renderGroups(); this.updateSelectionUI(); this.commitHistory(); this.showToast('Grupo desfeito.'); } }
-    cleanupGroups() { this.groups.forEach((group, id) => { group.nodeIds = [...new Set(group.nodeIds)].filter(nodeId => this.nodes.has(nodeId)); if (group.nodeIds.length < 2) this.groups.delete(id); }); }
-    groupBounds(group) { const nodes = group.nodeIds.map(id => this.nodes.get(id)).filter(Boolean); if (!nodes.length) return null; const left = Math.min(...nodes.map(node => node.x)) - 20, top = Math.min(...nodes.map(node => node.y)) - 35; const right = Math.max(...nodes.map(node => node.x + (node.element.offsetWidth || 210))) + 20, bottom = Math.max(...nodes.map(node => node.y + (node.element.offsetHeight || 100))) + 20; return { left, top, right, bottom, width: right - left, height: bottom - top }; }
-    groupAtPoint(x, y) { return [...this.groups.values()].reverse().find(group => { const bounds = this.groupBounds(group); return bounds && x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom; }); }
+    paste() {
+        if (!this.clipboard?.nodes?.length) { this.showToast('Nada para colar.'); return; }
+        this.pasteOffset = (this.pasteOffset || 0) + 28; const offset = this.pasteOffset, idMap = new Map(); this.clearSelection();
+        this.clipboard.nodes.forEach(data => { const node = this.createNode(data.type, data.x + offset, data.y + offset, { state: data.state, silent: true }); idMap.set(data.oldId, node.id); });
+        this.clipboard.connections.forEach(connection => this.connections.push({ ...connection, fromNode: idMap.get(connection.fromNode), toNode: idMap.get(connection.toNode) }));
+        const groupedNewNodes = new Set();
+        this.clipboard.groups.forEach(group => { const id = `group_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`; this.groups.set(id, { id, name: `${group.name} — cópia`, x: group.x + offset, y: group.y + offset, width: group.width, height: group.height, nodeIds: group.nodeIds.map(nodeId => idMap.get(nodeId)).filter(Boolean) }); this.selectedGroups.add(id); group.nodeIds.forEach(nodeId => groupedNewNodes.add(idMap.get(nodeId))); });
+        idMap.forEach(nodeId => { if (!groupedNewNodes.has(nodeId)) this.selectedNodes.add(this.nodes.get(nodeId)); });
+        this.renderGroups(); this.updateSelectionUI(); this.drawLines(); this.calculateGraph(); this.commitHistory();
+    }
+    deleteSelected() {
+        const groupIds = new Set(this.selectedGroups), nodeIds = new Set([...this.selectedNodes].map(node => node.id)); groupIds.forEach(id => this.groups.get(id)?.nodeIds.forEach(nodeId => nodeIds.add(nodeId)));
+        if (!groupIds.size && !nodeIds.size) return; groupIds.forEach(id => this.groups.delete(id));
+        nodeIds.forEach(id => { this.nodes.get(id)?.element.remove(); this.nodes.delete(id); }); this.connections = this.connections.filter(connection => !nodeIds.has(connection.fromNode) && !nodeIds.has(connection.toNode));
+        this.groups.forEach(group => { group.nodeIds = group.nodeIds.filter(id => !nodeIds.has(id)); }); this.clearSelection(); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.commitHistory();
+    }
+    groupSelected() {
+        if (this.selectedNodes.size < 2 || this.selectedGroups.size) return; const nodeIds = [...this.selectedNodes].map(node => node.id); this.groups.forEach(group => { group.nodeIds = group.nodeIds.filter(id => !nodeIds.includes(id)); });
+        const id = `group_${Date.now()}`, number = this.groups.size + 1, bounds = this.boundsForNodes(nodeIds); this.groups.set(id, { id, name: `Grupo ${number}`, nodeIds, ...bounds }); this.selectedNodes.clear(); this.selectedGroups.add(id); this.renderGroups(); this.updateSelectionUI(); this.commitHistory(); this.showToast('Grupo criado. Arraste a área ou use as alças para redimensionar.');
+    }
+    ungroupSelected() {
+        const nodeIds = new Set([...this.selectedNodes].map(node => node.id)), groupIds = new Set(this.selectedGroups); this.groups.forEach((group, id) => { if (group.nodeIds.some(nodeId => nodeIds.has(nodeId))) groupIds.add(id); }); if (!groupIds.size) return;
+        groupIds.forEach(id => this.groups.delete(id)); this.clearSelection(); this.renderGroups(); this.commitHistory(); this.showToast('Grupo desfeito. Os nós foram mantidos.');
+    }
+    cleanupGroups() { this.groups.forEach(group => { group.nodeIds = [...new Set(group.nodeIds)].filter(nodeId => this.nodes.has(nodeId)); }); [...this.selectedGroups].forEach(id => { if (!this.groups.has(id)) this.selectedGroups.delete(id); }); }
+    boundsForNodes(nodeIds) { const nodes = nodeIds.map(id => this.nodes.get(id)).filter(Boolean); if (!nodes.length) return { x: 2500, y: 2500, width: 300, height: 220 }; const x = Math.min(...nodes.map(node => node.x)) - 28, y = Math.min(...nodes.map(node => node.y)) - 44, right = Math.max(...nodes.map(node => node.x + (node.element.offsetWidth || 210))) + 28, bottom = Math.max(...nodes.map(node => node.y + (node.element.offsetHeight || 100))) + 28; return { x, y, width: Math.max(260, right - x), height: Math.max(180, bottom - y) }; }
+    ensureGroupBounds(group) { if (![group.x, group.y, group.width, group.height].every(Number.isFinite)) Object.assign(group, this.boundsForNodes(group.nodeIds)); group.width = Math.max(180, group.width); group.height = Math.max(130, group.height); return group; }
+    groupBounds(group) { this.ensureGroupBounds(group); return { left: group.x, top: group.y, right: group.x + group.width, bottom: group.y + group.height, width: group.width, height: group.height }; }
+    groupAtPoint(x, y) { return [...this.groups.values()].reverse().find(group => { const bounds = this.groupBounds(group); return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom; }); }
     highlightGroupAt(x, y) { const group = x === null ? null : this.groupAtPoint(x, y); document.querySelectorAll('.group-box').forEach(box => box.classList.toggle('drop-target', box.dataset.groupId === group?.id)); }
-    addNodeToGroupAt(node) { const group = this.groupAtPoint(node.x + (node.element.offsetWidth || 210) / 2, node.y + (node.element.offsetHeight || 100) / 2); if (!group || group.nodeIds.includes(node.id)) return false; group.nodeIds.push(node.id); this.renderGroups(); this.updateSelectionUI(); this.showToast(`Nó adicionado a “${group.name}”.`); return true; }
-    selectGroup(group) { this.selectedNodes.clear(); group.nodeIds.forEach(id => { const node = this.nodes.get(id); if (node) this.selectedNodes.add(node); }); this.updateSelectionUI(); }
+    reassignNodeByPosition(node) {
+        const target = this.groupAtPoint(node.x + (node.element.offsetWidth || 210) / 2, node.y + (node.element.offsetHeight || 100) / 2); let changed = false;
+        this.groups.forEach(group => { if (group.id !== target?.id && group.nodeIds.includes(node.id)) { group.nodeIds = group.nodeIds.filter(id => id !== node.id); changed = true; } });
+        if (target && !target.nodeIds.includes(node.id)) { target.nodeIds.push(node.id); changed = true; } return changed;
+    }
+    startGroupDrag(event, group) {
+        if (event.button !== 0 || event.target.closest('.group-title, .group-resize-handle')) return; event.preventDefault(); event.stopPropagation();
+        if (!this.selectedGroups.has(group.id) || event.shiftKey) this.selectGroup(group, event.shiftKey); else { this.selectedNodes.clear(); this.updateSelectionUI(); }
+        const movingGroups = [...this.selectedGroups].map(id => this.groups.get(id)).filter(Boolean), movingNodeIds = new Set(); movingGroups.forEach(item => item.nodeIds.forEach(id => movingNodeIds.add(id)));
+        const groupsStart = movingGroups.map(item => ({ item, x: item.x, y: item.y })), nodesStart = [...movingNodeIds].map(id => this.nodes.get(id)).filter(Boolean).map(node => ({ node, x: node.x, y: node.y })), start = { x: event.clientX, y: event.clientY }; let changed = false;
+        const move = current => { const dx = (current.clientX - start.x) / this.scale, dy = (current.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; groupsStart.forEach(entry => { entry.item.x = entry.x + dx; entry.item.y = entry.y + dy; }); nodesStart.forEach(entry => { entry.node.x = entry.x + dx; entry.node.y = entry.y + dy; entry.node.element.style.left = `${entry.node.x}px`; entry.node.element.style.top = `${entry.node.y}px`; }); this.renderGroups(); this.drawLines(); };
+        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) this.commitHistory(); };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    }
+    startGroupResize(event, group, direction) {
+        if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); this.selectGroup(group); const initial = { x: group.x, y: group.y, width: group.width, height: group.height }, start = { x: event.clientX, y: event.clientY }; let changed = false;
+        const move = current => { const dx = (current.clientX - start.x) / this.scale, dy = (current.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; if (direction.includes('e')) group.width = Math.max(180, initial.width + dx); if (direction.includes('s')) group.height = Math.max(130, initial.height + dy); if (direction.includes('w')) { group.x = Math.min(initial.x + dx, initial.x + initial.width - 180); group.width = initial.width - (group.x - initial.x); } if (direction.includes('n')) { group.y = Math.min(initial.y + dy, initial.y + initial.height - 130); group.height = initial.height - (group.y - initial.y); } this.renderGroups(); };
+        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) this.commitHistory(); };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    }
     renderGroups() {
         const layer = document.getElementById('groups-layer'); layer.innerHTML = ''; this.cleanupGroups();
-        this.groups.forEach((group, index) => { group.name ||= `Grupo ${index + 1}`; const bounds = this.groupBounds(group); if (!bounds) return; const box = document.createElement('div'); box.className = 'group-box'; box.dataset.groupId = group.id; Object.assign(box.style, { left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px`, height: `${bounds.height}px` }); const title = document.createElement('input'); title.className = 'group-title'; title.type = 'text'; title.value = group.name; title.maxLength = 40; title.setAttribute('aria-label', 'Nome do grupo'); title.title = 'Clique para renomear'; title.addEventListener('mousedown', event => { event.stopPropagation(); this.selectGroup(group); }); title.addEventListener('change', event => { group.name = event.target.value.trim() || `Grupo ${index + 1}`; event.target.value = group.name; this.commitHistory(); }); box.appendChild(title); layer.appendChild(box); });
+        this.groups.forEach((group, index) => { group.name ||= `Grupo ${index + 1}`; this.ensureGroupBounds(group); const box = document.createElement('div'); box.className = 'group-box'; box.dataset.groupId = group.id; Object.assign(box.style, { left: `${group.x}px`, top: `${group.y}px`, width: `${group.width}px`, height: `${group.height}px` }); box.addEventListener('mousedown', event => this.startGroupDrag(event, group)); const title = document.createElement('input'); title.className = 'group-title'; title.type = 'text'; title.value = group.name; title.maxLength = 40; title.setAttribute('aria-label', 'Nome do grupo'); title.title = 'Clique para renomear'; title.addEventListener('mousedown', event => { event.stopPropagation(); this.selectGroup(group); }); title.addEventListener('change', event => { group.name = event.target.value.trim() || `Grupo ${index + 1}`; event.target.value = group.name; this.commitHistory(); }); box.appendChild(title); ['nw', 'ne', 'sw', 'se'].forEach(direction => { const handle = document.createElement('span'); handle.className = 'group-resize-handle'; handle.dataset.direction = direction; handle.addEventListener('mousedown', event => this.startGroupResize(event, group, direction)); box.appendChild(handle); }); layer.appendChild(box); }); this.updateSelectionUI();
     }
-    snapshot() { return { flowTitle: document.getElementById('flowTitle').value.trim() || 'Meu fluxo', nodes: [...this.nodes.values()].map(node => ({ id: node.id, ...node.serialize() })), connections: this.connections.map(c => ({ ...c })), groups: [...this.groups.values()].map(group => ({ id: group.id, name: group.name, nodeIds: [...group.nodeIds] })) }; }
+    snapshot() { return { flowTitle: document.getElementById('flowTitle').value.trim() || 'Meu fluxo', nodes: [...this.nodes.values()].map(node => ({ id: node.id, ...node.serialize() })), connections: this.connections.map(connection => ({ ...connection })), groups: [...this.groups.values()].map(group => ({ id: group.id, name: group.name, x: group.x, y: group.y, width: group.width, height: group.height, nodeIds: [...group.nodeIds] })) }; }
     commitHistory() { if (this.isRestoring) return; const state = JSON.stringify(this.snapshot()); if (this.history[this.historyIndex] === state) return; this.history = this.history.slice(0, this.historyIndex + 1); this.history.push(state); if (this.history.length > 60) this.history.shift(); this.historyIndex = this.history.length - 1; this.updateHistoryButtons(); }
-    restore(state) { this.isRestoring = true; this.nodes.forEach(node => node.element.remove()); this.nodes.clear(); this.connections = []; this.groups.clear(); this.clearSelection(); const data = JSON.parse(state); document.getElementById('flowTitle').value = data.flowTitle || 'Meu fluxo'; data.nodes.forEach(node => this.createNode(node.type, node.x, node.y, { id: node.id, state: node.state, silent: true })); this.connections = data.connections; (data.groups || []).forEach((group, index) => this.groups.set(group.id, { ...group, name: group.name || `Grupo ${index + 1}` })); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.isRestoring = false; this.updateHistoryButtons(); }
+    restore(state) { this.isRestoring = true; this.nodes.forEach(node => node.element.remove()); this.nodes.clear(); this.connections = []; this.groups.clear(); this.clearSelection(); const data = JSON.parse(state); document.getElementById('flowTitle').value = data.flowTitle || 'Meu fluxo'; data.nodes.forEach(node => this.createNode(node.type, node.x, node.y, { id: node.id, state: node.state, silent: true })); this.connections = data.connections; (data.groups || []).forEach((group, index) => { const restored = { ...group, name: group.name || `Grupo ${index + 1}` }; this.ensureGroupBounds(restored); this.groups.set(restored.id, restored); }); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.isRestoring = false; this.updateHistoryButtons(); }
     undo() { if (this.historyIndex <= 0) return; this.historyIndex--; this.restore(this.history[this.historyIndex]); }
     redo() { if (this.historyIndex >= this.history.length - 1) return; this.historyIndex++; this.restore(this.history[this.historyIndex]); }
     updateHistoryButtons() { document.getElementById('btn-undo').disabled = this.historyIndex <= 0; document.getElementById('btn-redo').disabled = this.historyIndex >= this.history.length - 1; }
