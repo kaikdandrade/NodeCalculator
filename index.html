@@ -3,81 +3,129 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0b1020">
+    <meta name="theme-color" content="#080c18">
     <title>Node Calculator</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <aside class="sidebar" aria-label="Biblioteca de componentes">
+    <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Abrir biblioteca de nós">
+        <span aria-hidden="true">☰</span>
+    </button>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Biblioteca de nós">
         <div class="brand">
             <span class="brand-mark" aria-hidden="true">N</span>
-            <div><strong>Node Calculator</strong><small>Editor de fluxo</small></div>
+            <div>
+                <strong>Node Calculator</strong>
+                <small>Editor visual de cálculos</small>
+            </div>
         </div>
         <p class="sidebar-hint">Arraste um componente para a área de trabalho.</p>
 
-        <section class="component-section">
-            <h2>Entradas</h2>
-            <button class="drag-btn" data-type="number"><span>123</span>Número</button>
-            <button class="drag-btn" data-type="decimal"><span>1,5</span>Número decimal</button>
-            <button class="drag-btn" data-type="pi"><span>π</span>Constante PI</button>
+        <section id="favoritesSection" class="component-section favorites-section" hidden>
+            <h2><span>Favoritos</span><small>Acesso rápido</small></h2>
+            <div id="favoritesList"></div>
         </section>
-        <section class="component-section">
-            <h2>Operações</h2>
-            <button class="drag-btn" data-type="add"><span>+</span>Soma</button>
-            <button class="drag-btn" data-type="subtract"><span>−</span>Subtração</button>
-            <button class="drag-btn" data-type="multiply"><span>×</span>Multiplicação</button>
-            <button class="drag-btn" data-type="divide"><span>÷</span>Divisão</button>
-            <button class="drag-btn" data-type="modulo"><span>mod</span>Módulo</button>
-            <button class="drag-btn" data-type="power"><span>xʸ</span>Potência</button>
-            <button class="drag-btn" data-type="root"><span>ⁿ√</span>Raiz</button>
-            <button class="drag-btn" data-type="percentage"><span>%</span>Porcentagem</button>
-            <button class="drag-btn" data-type="log"><span>log</span>Logaritmo</button>
-            <button class="drag-btn" data-type="average"><span>x̄</span>Média</button>
-            <button class="drag-btn" data-type="minimum"><span>min</span>Mínimo</button>
-            <button class="drag-btn" data-type="maximum"><span>max</span>Máximo</button>
-            <button class="drag-btn" data-type="absolute"><span>|x|</span>Valor absoluto</button>
-            <button class="drag-btn" data-type="round"><span>≈</span>Arredondar</button>
+
+        <section class="component-section" data-palette-category="input">
+            <h2><span>Entradas</span><small>Valores do fluxo</small></h2>
+            <button class="drag-btn" data-type="number"><span>123</span><strong>Número inteiro</strong></button>
+            <button class="drag-btn" data-type="decimal"><span>1,5</span><strong>Número decimal</strong></button>
+            <button class="drag-btn" data-type="pi"><span>π</span><strong>Constante PI</strong></button>
+            <button class="drag-btn" data-type="euler"><span>e</span><strong>Constante de Euler</strong></button>
         </section>
-        <section class="component-section">
-            <h2>Fluxo</h2>
-            <button class="drag-btn" data-type="bifurcation"><span>⑂</span>Bifurcação</button>
-            <button class="drag-btn" data-type="result"><span>=</span>Resultado</button>
+
+        <section class="component-section" data-palette-category="calculation">
+            <h2><span>Operações</span><small>Cálculos e funções</small></h2>
+            <button class="drag-btn" data-type="add"><span>+</span><strong>Soma</strong></button>
+            <button class="drag-btn" data-type="subtract"><span>−</span><strong>Subtração</strong></button>
+            <button class="drag-btn" data-type="multiply"><span>×</span><strong>Multiplicação</strong></button>
+            <button class="drag-btn" data-type="divide"><span>÷</span><strong>Divisão</strong></button>
+            <button class="drag-btn" data-type="modulo"><span>mod</span><strong>Resto da divisão</strong></button>
+            <button class="drag-btn" data-type="power"><span>xʸ</span><strong>Potência</strong></button>
+            <button class="drag-btn" data-type="root"><span>ⁿ√</span><strong>Raiz enésima</strong></button>
+            <button class="drag-btn" data-type="sqrt"><span>√</span><strong>Raiz quadrada</strong></button>
+            <button class="drag-btn" data-type="percentage"><span>%</span><strong>Porcentagem</strong></button>
+            <button class="drag-btn" data-type="log"><span>log</span><strong>Logaritmo</strong></button>
+            <button class="drag-btn" data-type="average"><span>x̄</span><strong>Média</strong></button>
+            <button class="drag-btn" data-type="minimum"><span>min</span><strong>Mínimo</strong></button>
+            <button class="drag-btn" data-type="maximum"><span>max</span><strong>Máximo</strong></button>
+            <button class="drag-btn" data-type="absolute"><span>|x|</span><strong>Valor absoluto</strong></button>
+            <button class="drag-btn" data-type="round"><span>≈</span><strong>Arredondar</strong></button>
+            <button class="drag-btn" data-type="floor"><span>⌊x⌋</span><strong>Arredondar para baixo</strong></button>
+            <button class="drag-btn" data-type="ceil"><span>⌈x⌉</span><strong>Arredondar para cima</strong></button>
+            <button class="drag-btn" data-type="sine"><span>sen</span><strong>Seno</strong></button>
+            <button class="drag-btn" data-type="cosine"><span>cos</span><strong>Cosseno</strong></button>
+            <button class="drag-btn" data-type="tangent"><span>tan</span><strong>Tangente</strong></button>
+        </section>
+
+        <section class="component-section" data-palette-category="geometry">
+            <h2><span>Geometria</span><small>Áreas, distâncias e volumes</small></h2>
+            <button class="drag-btn" data-type="circleArea"><span>πr²</span><strong>Área do círculo</strong></button>
+            <button class="drag-btn" data-type="circleCircumference"><span>2πr</span><strong>Comprimento da circunferência</strong></button>
+            <button class="drag-btn" data-type="squareArea"><span>l²</span><strong>Área do quadrado</strong></button>
+            <button class="drag-btn" data-type="rectangleArea"><span>b·h</span><strong>Área do retângulo</strong></button>
+            <button class="drag-btn" data-type="triangleArea"><span>△</span><strong>Área do triângulo</strong></button>
+            <button class="drag-btn" data-type="hypotenuse"><span>c²</span><strong>Hipotenusa</strong></button>
+            <button class="drag-btn" data-type="distance2d"><span>↗</span><strong>Distância entre pontos</strong></button>
+            <button class="drag-btn" data-type="cubeVolume"><span>a³</span><strong>Volume do cubo</strong></button>
+            <button class="drag-btn" data-type="sphereVolume"><span>◯</span><strong>Volume da esfera</strong></button>
+            <button class="drag-btn" data-type="cylinderVolume"><span>⌭</span><strong>Volume do cilindro</strong></button>
+            <button class="drag-btn" data-type="coneVolume"><span>△</span><strong>Volume do cone</strong></button>
+        </section>
+
+        <section class="component-section" data-palette-category="flow">
+            <h2><span>Fluxo</span><small>Organização dos sinais</small></h2>
+            <button class="drag-btn" data-type="bifurcation"><span>⑂</span><strong>Bifurcação</strong></button>
+            <button class="drag-btn" data-type="result"><span>=</span><strong>Resultado</strong></button>
         </section>
     </aside>
 
     <main class="workspace" id="workspace" aria-label="Área de edição do fluxo">
-        <div class="workspace-topbar">
-            <div><input id="flowTitle" type="text" value="Meu fluxo" maxlength="60" aria-label="Nome do fluxo" title="Clique para renomear"><span id="zoomLabel">100%</span></div>
-        </div>
+        <section class="action-menu" id="actionMenu" aria-label="Ações do fluxo">
+            <div class="action-menu-top">
+                <div class="menu-heading">
+                    <small>Ações do fluxo</small>
+                    <strong id="selectionStatus">Nenhum nó selecionado</strong>
+                </div>
+                <button id="actionMenuToggle" class="panel-toggle" type="button" aria-controls="actionMenuContent" aria-expanded="true" aria-label="Ocultar ações do fluxo">⌃</button>
+            </div>
 
-        <section class="action-menu" aria-label="Ações do fluxo">
-            <div class="menu-heading"><div><small>Ações do fluxo</small><strong id="selectionStatus">Nenhum elemento selecionado</strong></div></div>
-            <div class="action-grid">
-                <button id="btn-copy" title="Copiar (Ctrl+C)">Copiar</button>
-                <button id="btn-paste" title="Colar (Ctrl+V)">Colar</button>
-                <button id="btn-group" title="Agrupar seleção (Ctrl+G)">Agrupar</button>
-                <button id="btn-ungroup" title="Desagrupar seleção">Desagrupar</button>
-                <button id="btn-delete" class="danger" title="Excluir (Delete)">Excluir</button>
-            </div>
-            <div class="menu-divider"></div>
-            <div class="zoom-controls">
-                <button id="btn-zoom-out" aria-label="Diminuir zoom">−</button>
-                <span>Zoom</span>
-                <button id="btn-zoom-in" aria-label="Aumentar zoom">+</button>
-            </div>
-            <div class="history-controls">
-                <button id="btn-undo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
-                <button id="btn-redo" title="Refazer (Ctrl+Y)">Refazer ↷</button>
+            <div id="actionMenuContent" class="action-menu-content">
+                <div class="action-grid">
+                    <button id="btn-copy" type="button" title="Copiar (Ctrl+C)">Copiar</button>
+                    <button id="btn-paste" type="button" title="Colar (Ctrl+V)">Colar</button>
+                    <button id="btn-cut" type="button" title="Recortar (Ctrl+X)">Recortar</button>
+                    <button id="btn-delete" class="danger" type="button" title="Excluir (Delete)">Excluir</button>
+                    <button id="btn-export" class="export-action" type="button" title="Exportar todo o fluxo como PNG">Exportar PNG</button>
+                </div>
+
+                <div class="menu-divider"></div>
+
+                <div class="zoom-block">
+                    <div class="zoom-caption"><span>Zoom</span><output id="zoomLabel">100%</output></div>
+                    <div class="zoom-controls">
+                        <button id="btn-zoom-out" type="button" aria-label="Diminuir zoom">−</button>
+                        <div class="zoom-range" aria-hidden="true"><span></span></div>
+                        <button id="btn-zoom-in" type="button" aria-label="Aumentar zoom">+</button>
+                    </div>
+                </div>
+
+                <div class="history-controls">
+                    <button id="btn-undo" type="button" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+                    <button id="btn-redo" type="button" title="Refazer (Ctrl+Y)">Refazer ↷</button>
+                </div>
             </div>
         </section>
 
         <div id="canvas">
-            <div id="groups-layer"></div>
             <svg id="connections" aria-hidden="true"></svg>
         </div>
         <div id="selectionBox" aria-hidden="true"></div>
         <div id="toast" role="status" aria-live="polite"></div>
     </main>
+
     <script src="script.js"></script>
 </body>
 </html>

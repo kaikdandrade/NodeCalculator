@@ -1,403 +1,1442 @@
 'use strict';
 
+const INPUT_TYPES = new Set(['number', 'decimal', 'pi', 'euler']);
+const FLOW_TYPES = new Set(['result', 'bifurcation']);
+const GEOMETRY_TYPES = new Set([
+    'circleArea', 'circleCircumference', 'squareArea', 'rectangleArea',
+    'triangleArea', 'hypotenuse', 'distance2d', 'cubeVolume',
+    'sphereVolume', 'cylinderVolume', 'coneVolume'
+]);
+
+const CATEGORY_LABELS = {
+    input: 'Entrada',
+    calculation: 'Cálculo',
+    geometry: 'Geometria',
+    flow: 'Fluxo'
+};
+
+const CATEGORY_COLORS = {
+    input: '#45d8a4',
+    calculation: '#8195ff',
+    geometry: '#42ced2',
+    flow: '#ffb25f'
+};
+
+const categoryForType = type => {
+    if (INPUT_TYPES.has(type)) return 'input';
+    if (FLOW_TYPES.has(type)) return 'flow';
+    if (GEOMETRY_TYPES.has(type)) return 'geometry';
+    return 'calculation';
+};
+
+const escapeAttribute = value => String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+
+const inputPort = (id, port, label) => `
+    <div class="node-row port-row port-row-in">
+        <span class="node-port port-in" data-node="${id}" data-port="${port}" title="Entrada: ${label}"></span>
+        <div class="port-info">
+            <span class="port-label">${label}</span>
+            <span class="port-preview preview-in" id="prev_${port}_${id}">—</span>
+        </div>
+    </div>`;
+
+const outputPort = (id, port, label = 'Saída') => `
+    <div class="node-row port-row port-row-out">
+        <div class="port-info">
+            <span class="port-preview preview-out" id="prev_${port}_${id}">—</span>
+            <span class="port-label">${label}</span>
+        </div>
+        <span class="node-port port-out" data-node="${id}" data-port="${port}" title="Saída: ${label}"></span>
+    </div>`;
+
 class NodeComponent {
     constructor(id, type, x, y, engine) {
-        this.id = id || `node_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        this.type = type; this.x = x; this.y = y; this.engine = engine; this.element = null;
+        this.id = id || `node_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        this.type = type;
+        this.x = x;
+        this.y = y;
+        this.engine = engine;
+        this.element = null;
     }
+
     renderContent() { return ''; }
     evaluate() { return {}; }
     title() { return 'Nó'; }
+    category() { return categoryForType(this.type); }
+
     buildHTML() {
         this.element = document.createElement('article');
-        this.element.className = `node node-${this.type}`;
+        this.element.className = `node node-${this.type} node-category-${this.category()}`;
         this.element.id = this.id;
-        this.element.style.left = `${this.x}px`; this.element.style.top = `${this.y}px`;
-        this.element.innerHTML = `<header class="node-header">${this.title()}</header><div class="node-content">${this.renderContent()}</div>`;
+        this.element.style.left = `${this.x}px`;
+        this.element.style.top = `${this.y}px`;
+        this.element.innerHTML = `
+            <header class="node-header">
+                <div class="node-heading">
+                    <span class="node-category">${CATEGORY_LABELS[this.category()]}</span>
+                    <strong>${this.title()}</strong>
+                </div>
+                <span class="node-grip" aria-hidden="true">⠿</span>
+            </header>
+            <div class="node-content">${this.renderContent()}</div>`;
+
         this.element.querySelector('.node-header').addEventListener('mousedown', event => this.engine.startNodeDrag(event, this));
         this.element.addEventListener('mousedown', event => {
-            if (!event.target.classList.contains('node-port') && !event.target.closest('input')) this.engine.selectNode(this, event.shiftKey);
+            if (event.button !== 0) return;
+            if (!event.target.closest('.node-port, input, button, .node-header')) this.engine.selectNode(this, event.shiftKey);
         });
         this.bindContentEvents();
         return this.element;
     }
-    bindContentEvents() { this.element.querySelectorAll('input').forEach(input => input.addEventListener('input', () => this.engine.calculateGraph())); }
+
+    bindContentEvents() {
+        this.element.querySelectorAll('input').forEach(input => {
+            input.addEventListener('input', () => this.engine.calculateGraph());
+            input.addEventListener('change', () => this.engine.commitHistory());
+        });
+    }
+
     input(port) { return this.engine.getInputValue(this.id, port); }
+
     updatePreviews(values) {
         Object.entries(values).forEach(([port, value]) => {
             const element = document.getElementById(`prev_${port}_${this.id}`);
             if (element) element.textContent = this.format(value);
         });
     }
+
     format(value) {
         if (!Number.isFinite(value)) return '—';
-        return Number.isInteger(value) ? String(value) : Number(value.toFixed(4)).toString();
+        if (Number.isInteger(value)) return String(value);
+        return Number(value.toFixed(4)).toString().replace('.', ',');
     }
+
+    exportRows() {
+        const rows = [];
+        this.element.querySelectorAll('.node-row').forEach(row => {
+            const label = row.querySelector('.port-label, .number-field > span')?.textContent?.trim() || (row.classList.contains('result-row') ? 'Resultado' : 'Valor');
+            const input = row.querySelector('input');
+            const result = row.querySelector('.res-display');
+            const previews = [...row.querySelectorAll('.port-preview')].map(item => item.textContent.trim()).filter(Boolean);
+            const value = input?.value ?? result?.textContent?.trim() ?? previews.at(-1) ?? '—';
+            rows.push({ label, value });
+        });
+        return rows;
+    }
+
     exportState() { return {}; }
     importState() {}
     serialize() { return { type: this.type, x: this.x, y: this.y, state: this.exportState() }; }
 }
 
-const inputPort = (id, port, label) => `<div class="node-row port-row port-row-in"><span class="node-port port-in" data-node="${id}" data-port="${port}" title="Entrada: ${label}"></span><div class="port-info"><span class="port-label">${label}</span><span class="port-preview preview-in" id="prev_${port}_${id}">—</span></div></div>`;
-const outputPort = (id, port, label = '') => `<div class="node-row port-row port-row-out"><div class="port-info"><span class="port-preview preview-out" id="prev_${port}_${id}">—</span><span class="port-label">${label}</span></div><span class="node-port port-out" data-node="${id}" data-port="${port}" title="Saída: ${label}"></span></div>`;
-
 class NumberNode extends NodeComponent {
-    constructor(id, x, y, engine, type = 'number') { super(id, type, x, y, engine); this.outputCount = 1; this.values = ['0']; }
-    title() { return this.type === 'decimal' ? 'Número decimal' : 'Número'; }
+    constructor(id, x, y, engine, type = 'number') {
+        super(id, type, x, y, engine);
+        this.outputCount = 1;
+        this.values = ['0'];
+    }
+
+    title() { return this.type === 'decimal' ? 'Número decimal' : 'Número inteiro'; }
+
     renderContent() {
-        const rows = Array.from({ length: this.outputCount }, (_, index) => { const port = `out${index + 1}`, value = this.values[index] ?? '0'; return `<div class="node-row number-row"><label class="number-field"><span>Valor ${index + 1}</span><input class="node-number-input" type="text" inputmode="${this.type === 'decimal' ? 'decimal' : 'numeric'}" value="${value}" data-index="${index}" aria-label="Valor ${index + 1}" autocomplete="off" spellcheck="false"></label><span class="port-preview preview-out" id="prev_${port}_${this.id}">0</span><span class="node-port port-out" data-node="${this.id}" data-port="${port}" title="Saída ${index + 1}"></span></div>`; }).join('');
-        return `${rows}<div class="node-footer"><small>Valores gerados</small><div class="node-stepper"><button type="button" data-action="remove" aria-label="Remover valor">−</button><output>${this.outputCount}</output><button type="button" data-action="add" aria-label="Adicionar valor">+</button></div></div>`;
+        const rows = Array.from({ length: this.outputCount }, (_, index) => {
+            const port = `out${index + 1}`;
+            const value = this.values[index] ?? '0';
+            return `
+                <div class="node-row number-row">
+                    <label class="number-field">
+                        <span>Valor ${index + 1}</span>
+                        <input class="node-number-input" type="text" inputmode="${this.type === 'decimal' ? 'decimal' : 'numeric'}" value="${escapeAttribute(value)}" data-index="${index}" aria-label="Valor ${index + 1}" autocomplete="off" spellcheck="false">
+                    </label>
+                    <span class="port-preview preview-out" id="prev_${port}_${this.id}">0</span>
+                    <span class="node-port port-out" data-node="${this.id}" data-port="${port}" title="Saída ${index + 1}"></span>
+                </div>`;
+        }).join('');
+
+        return `${rows}
+            <div class="node-footer">
+                <small>Quantidade de valores</small>
+                <div class="node-stepper">
+                    <button type="button" data-action="remove" aria-label="Remover valor">−</button>
+                    <output>${this.outputCount}</output>
+                    <button type="button" data-action="add" aria-label="Adicionar valor">+</button>
+                </div>
+            </div>`;
     }
+
+    sanitizeValue(raw) {
+        const negative = String(raw).trimStart().startsWith('-');
+        let body = String(raw).replaceAll('-', '');
+        if (this.type === 'decimal') {
+            body = body.replace(/[^0-9,.]/g, '');
+            const separatorIndex = body.search(/[,.]/);
+            if (separatorIndex >= 0) {
+                const separator = body[separatorIndex];
+                body = body.slice(0, separatorIndex + 1) + body.slice(separatorIndex + 1).replace(/[,.]/g, '');
+                body = body.slice(0, separatorIndex) + separator + body.slice(separatorIndex + 1);
+            }
+        } else {
+            body = body.replace(/\D/g, '');
+        }
+        return `${negative ? '-' : ''}${body}`;
+    }
+
     bindContentEvents() {
-        this.element.querySelectorAll('.node-number-input').forEach(input => input.addEventListener('input', event => { const decimal = this.type === 'decimal'; let value = event.target.value.replace(decimal ? /[^0-9,.-]/g : /[^0-9-]/g, ''); value = value.replace(/(?!^)-/g, ''); if (decimal) { const separator = value.search(/[,.]/); if (separator >= 0) value = value.slice(0, separator + 1) + value.slice(separator + 1).replace(/[,.]/g, ''); } event.target.value = value; this.values[Number(event.target.dataset.index)] = value; this.engine.calculateGraph(); }));
-        this.element.querySelector('[data-action="remove"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount - 1); });
-        this.element.querySelector('[data-action="add"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount + 1); }); this.updateStepper();
+        this.element.querySelectorAll('.node-number-input').forEach(input => {
+            input.addEventListener('input', event => {
+                const value = this.sanitizeValue(event.target.value);
+                event.target.value = value;
+                this.values[Number(event.target.dataset.index)] = value;
+                this.engine.calculateGraph();
+            });
+            input.addEventListener('change', () => this.engine.commitHistory());
+        });
+
+        this.element.querySelector('[data-action="remove"]')?.addEventListener('click', event => {
+            event.stopPropagation();
+            this.resizeOutputs(this.outputCount - 1);
+        });
+        this.element.querySelector('[data-action="add"]')?.addEventListener('click', event => {
+            event.stopPropagation();
+            this.resizeOutputs(this.outputCount + 1);
+        });
+        this.updateStepper();
     }
-    resizeOutputs(count, silent = false) { const next = Math.max(1, Math.min(4, count)); if (next === this.outputCount) return; this.values = [...this.element.querySelectorAll('.node-number-input')].map(input => input.value); if (next < this.outputCount) this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next); this.outputCount = next; while (this.values.length < next) this.values.push('0'); this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); this.engine.drawLines(); this.engine.calculateGraph(); this.engine.renderGroups(); if (!silent) this.engine.commitHistory(); }
-    updateStepper() { const minus = this.element.querySelector('[data-action="remove"]'), plus = this.element.querySelector('[data-action="add"]'); if (minus) minus.disabled = this.outputCount <= 1; if (plus) plus.disabled = this.outputCount >= 4; }
-    parseValue(raw) { if (raw === '' || raw === '-') return 0; return Number(this.type === 'decimal' ? raw.replace(',', '.') : raw) || 0; }
-    evaluate() { const result = {}; this.element.querySelectorAll('.node-number-input').forEach((input, index) => { result[`out${index + 1}`] = this.parseValue(input.value); }); this.updatePreviews(result); return result; }
-    exportState() { return { outputCount: this.outputCount, values: [...this.element.querySelectorAll('.node-number-input')].map(input => input.value) }; }
-    importState(state = {}) { this.outputCount = Math.max(1, Math.min(4, state.outputCount || 1)); this.values = Array.isArray(state.values) ? state.values.slice(0, 4) : ['0']; this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); }
+
+    resizeOutputs(count, silent = false) {
+        const next = Math.max(1, Math.min(4, count));
+        if (next === this.outputCount) return;
+        this.values = [...this.element.querySelectorAll('.node-number-input')].map(input => input.value);
+        if (next < this.outputCount) {
+            this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next);
+        }
+        this.outputCount = next;
+        while (this.values.length < next) this.values.push('0');
+        this.values = this.values.slice(0, next);
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+        this.engine.drawLines();
+        this.engine.calculateGraph();
+        if (!silent) this.engine.commitHistory();
+    }
+
+    updateStepper() {
+        const minus = this.element.querySelector('[data-action="remove"]');
+        const plus = this.element.querySelector('[data-action="add"]');
+        if (minus) minus.disabled = this.outputCount <= 1;
+        if (plus) plus.disabled = this.outputCount >= 4;
+    }
+
+    parseValue(raw) {
+        if (raw === '' || raw === '-' || raw === ',' || raw === '.' || raw === '-,' || raw === '-.') return 0;
+        const value = Number(this.type === 'decimal' ? String(raw).replace(',', '.') : raw);
+        return Number.isFinite(value) ? value : 0;
+    }
+
+    evaluate() {
+        const result = {};
+        this.element.querySelectorAll('.node-number-input').forEach((input, index) => {
+            result[`out${index + 1}`] = this.parseValue(input.value);
+        });
+        this.updatePreviews(result);
+        return result;
+    }
+
+    exportState() {
+        return {
+            outputCount: this.outputCount,
+            values: [...this.element.querySelectorAll('.node-number-input')].map(input => input.value)
+        };
+    }
+
+    importState(state = {}) {
+        this.outputCount = Math.max(1, Math.min(4, Number(state.outputCount) || 1));
+        this.values = Array.isArray(state.values) ? state.values.slice(0, 4).map(value => this.sanitizeValue(value)) : ['0'];
+        while (this.values.length < this.outputCount) this.values.push('0');
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+    }
 }
 
-class DecimalNode extends NumberNode { constructor(id, x, y, engine) { super(id, x, y, engine, 'decimal'); } }
+class DecimalNode extends NumberNode {
+    constructor(id, x, y, engine) { super(id, x, y, engine, 'decimal'); }
+}
 
 class PiNode extends NodeComponent {
     constructor(id, x, y, engine) { super(id, 'pi', x, y, engine); }
     title() { return 'Constante PI'; }
-    renderContent() { return outputPort(this.id, 'out', 'π = 3,14159…'); }
+    renderContent() { return outputPort(this.id, 'out', 'π'); }
     evaluate() { this.updatePreviews({ out: Math.PI }); return { out: Math.PI }; }
+}
+
+class EulerNode extends NodeComponent {
+    constructor(id, x, y, engine) { super(id, 'euler', x, y, engine); }
+    title() { return 'Constante de Euler'; }
+    renderContent() { return outputPort(this.id, 'out', 'e'); }
+    evaluate() { this.updatePreviews({ out: Math.E }); return { out: Math.E }; }
 }
 
 class MathNode extends NodeComponent {
     constructor(id, type, x, y, engine) {
         super(id, type, x, y, engine);
         this.operation = {
-            add: ['Soma', 'A', 'B', (a, b) => a + b],
-            subtract: ['Subtração', 'Minuendo', 'Subtraendo', (a, b) => a - b],
-            multiply: ['Multiplicação', 'A', 'B', (a, b) => a * b],
-            divide: ['Divisão', 'Dividendo', 'Divisor', (a, b) => b === 0 ? NaN : a / b],
-            modulo: ['Módulo', 'Número', 'Divisor', (a, b) => b === 0 ? NaN : a % b],
-            power: ['Potência', 'Base', 'Expoente', (a, b) => a ** b],
-            root: ['Raiz', 'Radicando', 'Índice', (a, b) => b === 0 ? NaN : a ** (1 / b)],
-            percentage: ['Porcentagem', 'Total', 'Percentual', (a, b) => a * b / 100],
-            log: ['Logaritmo', 'Número', 'Base', (a, b) => a > 0 && b > 0 && b !== 1 ? Math.log(a) / Math.log(b) : NaN],
-            average: ['Média', 'A', 'B', (a, b) => (a + b) / 2],
-            minimum: ['Mínimo', 'A', 'B', (a, b) => Math.min(a, b)],
-            maximum: ['Máximo', 'A', 'B', (a, b) => Math.max(a, b)]
+            add: { title: 'Soma', inputs: ['A', 'B'], output: 'Soma', calculate: (a, b) => a + b },
+            subtract: { title: 'Subtração', inputs: ['Minuendo', 'Subtraendo'], output: 'Diferença', calculate: (a, b) => a - b },
+            multiply: { title: 'Multiplicação', inputs: ['Fator A', 'Fator B'], output: 'Produto', calculate: (a, b) => a * b },
+            divide: { title: 'Divisão', inputs: ['Dividendo', 'Divisor'], output: 'Quociente', calculate: (a, b) => b === 0 ? NaN : a / b },
+            modulo: { title: 'Resto da divisão', inputs: ['Número', 'Divisor'], output: 'Resto', calculate: (a, b) => b === 0 ? NaN : a % b },
+            power: { title: 'Potência', inputs: ['Base', 'Expoente'], output: 'Potência', calculate: (a, b) => a ** b },
+            root: { title: 'Raiz enésima', inputs: ['Radicando', 'Índice'], output: 'Raiz', calculate: (a, b) => {
+                if (b === 0) return NaN;
+                if (a < 0 && Number.isInteger(b) && Math.abs(b % 2) === 1) return -((-a) ** (1 / b));
+                return a ** (1 / b);
+            } },
+            percentage: { title: 'Porcentagem', inputs: ['Valor total', 'Percentual'], output: 'Resultado', calculate: (a, b) => a * b / 100 },
+            log: { title: 'Logaritmo', inputs: ['Número', 'Base'], output: 'Logaritmo', calculate: (a, b) => a > 0 && b > 0 && b !== 1 ? Math.log(a) / Math.log(b) : NaN },
+            average: { title: 'Média aritmética', inputs: ['Valor A', 'Valor B'], output: 'Média', calculate: (a, b) => (a + b) / 2 },
+            minimum: { title: 'Mínimo', inputs: ['Valor A', 'Valor B'], output: 'Menor valor', calculate: (a, b) => Math.min(a, b) },
+            maximum: { title: 'Máximo', inputs: ['Valor A', 'Valor B'], output: 'Maior valor', calculate: (a, b) => Math.max(a, b) },
+            rectangleArea: { title: 'Área do retângulo', inputs: ['Largura', 'Altura'], output: 'Área', calculate: (a, b) => Math.abs(a * b) },
+            triangleArea: { title: 'Área do triângulo', inputs: ['Base', 'Altura'], output: 'Área', calculate: (a, b) => Math.abs(a * b) / 2 },
+            hypotenuse: { title: 'Hipotenusa', inputs: ['Cateto A', 'Cateto B'], output: 'Hipotenusa', calculate: (a, b) => Math.hypot(a, b) },
+            cylinderVolume: { title: 'Volume do cilindro', inputs: ['Raio', 'Altura'], output: 'Volume', calculate: (r, h) => Math.PI * Math.abs(r) ** 2 * Math.abs(h) },
+            coneVolume: { title: 'Volume do cone', inputs: ['Raio', 'Altura'], output: 'Volume', calculate: (r, h) => Math.PI * Math.abs(r) ** 2 * Math.abs(h) / 3 }
         }[type];
+        if (!this.operation) throw new Error(`Tipo de nó desconhecido: ${type}`);
     }
-    title() { return this.operation[0]; }
-    renderContent() { return inputPort(this.id, 'in1', this.operation[1]) + inputPort(this.id, 'in2', this.operation[2]) + outputPort(this.id, 'out', 'Saída'); }
-    evaluate() { const a = this.input('in1'); const b = this.input('in2'); const value = this.operation[3](a, b); this.updatePreviews({ out: value }); return { out: value }; }
+
+    title() { return this.operation.title; }
+    renderContent() {
+        return inputPort(this.id, 'in1', this.operation.inputs[0])
+            + inputPort(this.id, 'in2', this.operation.inputs[1])
+            + outputPort(this.id, 'out', this.operation.output);
+    }
+    evaluate() {
+        const value = this.operation.calculate(this.input('in1'), this.input('in2'));
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
 }
 
 class UnaryMathNode extends NodeComponent {
     constructor(id, type, x, y, engine) {
         super(id, type, x, y, engine);
+        const degrees = value => value * Math.PI / 180;
         this.operation = {
-            absolute: ['Valor absoluto', 'Número', value => Math.abs(value)],
-            round: ['Arredondar', 'Número', value => Math.round(value)]
+            absolute: { title: 'Valor absoluto', input: 'Número', output: 'Módulo', calculate: value => Math.abs(value) },
+            round: { title: 'Arredondar', input: 'Número', output: 'Inteiro', calculate: value => Math.round(value) },
+            floor: { title: 'Arredondar para baixo', input: 'Número', output: 'Inteiro', calculate: value => Math.floor(value) },
+            ceil: { title: 'Arredondar para cima', input: 'Número', output: 'Inteiro', calculate: value => Math.ceil(value) },
+            sqrt: { title: 'Raiz quadrada', input: 'Radicando', output: 'Raiz', calculate: value => value < 0 ? NaN : Math.sqrt(value) },
+            sine: { title: 'Seno', input: 'Ângulo (graus)', output: 'Seno', calculate: value => Math.sin(degrees(value)) },
+            cosine: { title: 'Cosseno', input: 'Ângulo (graus)', output: 'Cosseno', calculate: value => Math.cos(degrees(value)) },
+            tangent: { title: 'Tangente', input: 'Ângulo (graus)', output: 'Tangente', calculate: value => Math.tan(degrees(value)) },
+            circleArea: { title: 'Área do círculo', input: 'Raio', output: 'Área', calculate: value => Math.PI * Math.abs(value) ** 2 },
+            circleCircumference: { title: 'Comprimento da circunferência', input: 'Raio', output: 'Comprimento', calculate: value => 2 * Math.PI * Math.abs(value) },
+            squareArea: { title: 'Área do quadrado', input: 'Lado', output: 'Área', calculate: value => Math.abs(value) ** 2 },
+            cubeVolume: { title: 'Volume do cubo', input: 'Aresta', output: 'Volume', calculate: value => Math.abs(value) ** 3 },
+            sphereVolume: { title: 'Volume da esfera', input: 'Raio', output: 'Volume', calculate: value => 4 * Math.PI * Math.abs(value) ** 3 / 3 }
         }[type];
+        if (!this.operation) throw new Error(`Tipo de nó unário desconhecido: ${type}`);
     }
-    title() { return this.operation[0]; }
-    renderContent() { return inputPort(this.id, 'in', this.operation[1]) + outputPort(this.id, 'out', 'Saída'); }
-    evaluate() { const value = this.operation[2](this.input('in')); this.updatePreviews({ out: value }); return { out: value }; }
+
+    title() { return this.operation.title; }
+    renderContent() { return inputPort(this.id, 'in', this.operation.input) + outputPort(this.id, 'out', this.operation.output); }
+    evaluate() {
+        const value = this.operation.calculate(this.input('in'));
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
+}
+
+class DistanceNode extends NodeComponent {
+    constructor(id, x, y, engine) { super(id, 'distance2d', x, y, engine); }
+    title() { return 'Distância entre pontos'; }
+    renderContent() {
+        return inputPort(this.id, 'x1', 'X₁')
+            + inputPort(this.id, 'y1', 'Y₁')
+            + inputPort(this.id, 'x2', 'X₂')
+            + inputPort(this.id, 'y2', 'Y₂')
+            + outputPort(this.id, 'out', 'Distância');
+    }
+    evaluate() {
+        const value = Math.hypot(this.input('x2') - this.input('x1'), this.input('y2') - this.input('y1'));
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
 }
 
 class ResultNode extends NodeComponent {
     constructor(id, x, y, engine) { super(id, 'result', x, y, engine); }
     title() { return 'Resultado'; }
     renderContent() {
-        return `<div class="node-row result-row"><span class="node-port port-in" data-node="${this.id}" data-port="in" title="Entrada do resultado"></span><span class="port-preview preview-in" id="prev_in_${this.id}">—</span><strong class="res-display">0</strong><span class="port-preview preview-out" id="prev_out_${this.id}">—</span><span class="node-port port-out" data-node="${this.id}" data-port="out" title="Saída do resultado"></span></div>`;
+        return `
+            <div class="node-row result-row">
+                <span class="node-port port-in" data-node="${this.id}" data-port="in" title="Entrada do resultado"></span>
+                <span class="port-preview preview-in" id="prev_in_${this.id}">—</span>
+                <strong class="res-display">0</strong>
+                <span class="port-preview preview-out" id="prev_out_${this.id}">—</span>
+                <span class="node-port port-out" data-node="${this.id}" data-port="out" title="Saída do resultado"></span>
+            </div>`;
     }
-    evaluate() { const value = this.input('in'); this.element.querySelector('.res-display').textContent = this.format(value); this.updatePreviews({ out: value }); return { out: value }; }
+    evaluate() {
+        const value = this.input('in');
+        this.element.querySelector('.res-display').textContent = this.format(value);
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
 }
 
 class BifurcationNode extends NodeComponent {
-    constructor(id, x, y, engine) { super(id, 'bifurcation', x, y, engine); this.outputCount = 2; }
+    constructor(id, x, y, engine) {
+        super(id, 'bifurcation', x, y, engine);
+        this.outputCount = 2;
+    }
     title() { return 'Bifurcação'; }
-    renderContent() { const outputs = Array.from({ length: this.outputCount }, (_, index) => outputPort(this.id, `out${index + 1}`, `Saída ${String.fromCharCode(65 + index)}`)).join(''); return `${inputPort(this.id, 'in', 'Entrada principal')}${outputs}<div class="node-footer"><small>Saídas disponíveis</small><div class="node-stepper"><button type="button" data-action="remove" aria-label="Remover saída">−</button><output>${this.outputCount}</output><button type="button" data-action="add" aria-label="Adicionar saída">+</button></div></div>`; }
-    bindContentEvents() { this.element.querySelector('[data-action="remove"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount - 1); }); this.element.querySelector('[data-action="add"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount + 1); }); this.updateStepper(); }
-    resizeOutputs(count, silent = false) { const next = Math.max(2, Math.min(4, count)); if (next === this.outputCount) return; if (next < this.outputCount) this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next); this.outputCount = next; this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); this.engine.drawLines(); this.engine.calculateGraph(); this.engine.renderGroups(); if (!silent) this.engine.commitHistory(); }
-    updateStepper() { this.element.querySelector('[data-action="remove"]').disabled = this.outputCount <= 2; this.element.querySelector('[data-action="add"]').disabled = this.outputCount >= 4; }
-    evaluate() { const value = this.input('in'), result = {}; for (let index = 1; index <= this.outputCount; index++) result[`out${index}`] = value; this.updatePreviews(result); return result; }
+    renderContent() {
+        const outputs = Array.from({ length: this.outputCount }, (_, index) => outputPort(this.id, `out${index + 1}`, `Saída ${String.fromCharCode(65 + index)}`)).join('');
+        return `${inputPort(this.id, 'in', 'Entrada principal')}${outputs}
+            <div class="node-footer">
+                <small>Quantidade de saídas</small>
+                <div class="node-stepper">
+                    <button type="button" data-action="remove" aria-label="Remover saída">−</button>
+                    <output>${this.outputCount}</output>
+                    <button type="button" data-action="add" aria-label="Adicionar saída">+</button>
+                </div>
+            </div>`;
+    }
+    bindContentEvents() {
+        this.element.querySelector('[data-action="remove"]')?.addEventListener('click', event => {
+            event.stopPropagation();
+            this.resizeOutputs(this.outputCount - 1);
+        });
+        this.element.querySelector('[data-action="add"]')?.addEventListener('click', event => {
+            event.stopPropagation();
+            this.resizeOutputs(this.outputCount + 1);
+        });
+        this.updateStepper();
+    }
+    resizeOutputs(count, silent = false) {
+        const next = Math.max(2, Math.min(4, count));
+        if (next === this.outputCount) return;
+        if (next < this.outputCount) {
+            this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next);
+        }
+        this.outputCount = next;
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+        this.engine.drawLines();
+        this.engine.calculateGraph();
+        if (!silent) this.engine.commitHistory();
+    }
+    updateStepper() {
+        this.element.querySelector('[data-action="remove"]').disabled = this.outputCount <= 2;
+        this.element.querySelector('[data-action="add"]').disabled = this.outputCount >= 4;
+    }
+    evaluate() {
+        const value = this.input('in');
+        const result = {};
+        for (let index = 1; index <= this.outputCount; index += 1) result[`out${index}`] = value;
+        this.updatePreviews(result);
+        return result;
+    }
     exportState() { return { outputCount: this.outputCount }; }
-    importState(state = {}) { this.outputCount = Math.max(2, Math.min(4, state.outputCount || 2)); this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); }
+    importState(state = {}) {
+        this.outputCount = Math.max(2, Math.min(4, Number(state.outputCount) || 2));
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+    }
 }
 
 class CanvasEngine {
     constructor() {
-        this.nodes = new Map(); this.connections = []; this.selectedNodes = new Set(); this.selectedGroups = new Set(); this.groups = new Map();
-        this.clipboard = []; this.history = []; this.historyIndex = -1; this.evaluationStack = new Set();
-        this.canvas = document.getElementById('canvas'); this.svg = document.getElementById('connections'); this.workspace = document.getElementById('workspace');
-        this.scale = 1; this.pan = { x: -2000, y: -2000 }; this.toastTimer = null; this.isRestoring = false; this.spacePressed = false;
-        this.bindEvents(); this.applyTransform(); this.updateSelectionUI(); this.commitHistory();
+        this.nodes = new Map();
+        this.connections = [];
+        this.selectedNodes = new Set();
+        this.clipboard = null;
+        this.history = [];
+        this.historyIndex = -1;
+        this.evaluationStack = new Set();
+        this.favoriteTypes = new Set();
+        this.paletteMeta = new Map();
+        this.boundPaletteButtons = new WeakSet();
+
+        this.canvas = document.getElementById('canvas');
+        this.svg = document.getElementById('connections');
+        this.workspace = document.getElementById('workspace');
+        this.sidebar = document.getElementById('sidebar');
+        this.actionMenu = document.getElementById('actionMenu');
+
+        this.scale = 1;
+        this.pan = { x: -2000, y: -2000 };
+        this.toastTimer = null;
+        this.isRestoring = false;
+        this.pasteOffset = 0;
+
+        this.initPalette();
+        this.bindEvents();
+        this.applyTransform();
+        this.updateSelectionUI();
+        this.commitHistory();
     }
+
+    initPalette() {
+        const buttons = [...document.querySelectorAll('.component-section:not(.favorites-section) .drag-btn')];
+        buttons.forEach(button => {
+            const type = button.dataset.type;
+            this.paletteMeta.set(type, { html: button.innerHTML, label: button.textContent.trim() });
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'node-option';
+            button.parentNode.insertBefore(wrapper, button);
+            wrapper.appendChild(button);
+            wrapper.appendChild(this.createFavoriteButton(type));
+            this.bindPaletteButton(button);
+        });
+
+        try {
+            const stored = JSON.parse(localStorage.getItem('nodeCalculatorFavorites') || '[]');
+            if (Array.isArray(stored)) stored.filter(type => this.paletteMeta.has(type)).forEach(type => this.favoriteTypes.add(type));
+        } catch {
+            this.favoriteTypes.clear();
+        }
+        this.renderFavorites();
+    }
+
+    createFavoriteButton(type) {
+        const button = document.createElement('button');
+        button.className = 'favorite-btn';
+        button.type = 'button';
+        button.dataset.type = type;
+        button.innerHTML = '<span aria-hidden="true">☆</span>';
+        button.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
+        button.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            this.toggleFavorite(type);
+        });
+        return button;
+    }
+
+    bindPaletteButton(button) {
+        if (this.boundPaletteButtons.has(button)) return;
+        this.boundPaletteButtons.add(button);
+        button.addEventListener('mousedown', event => this.startGhostDrag(event, button.dataset.type));
+    }
+
+    toggleFavorite(type) {
+        if (this.favoriteTypes.has(type)) this.favoriteTypes.delete(type);
+        else this.favoriteTypes.add(type);
+        try { localStorage.setItem('nodeCalculatorFavorites', JSON.stringify([...this.favoriteTypes])); } catch { /* armazenamento pode estar indisponível */ }
+        this.renderFavorites();
+    }
+
+    renderFavorites() {
+        const section = document.getElementById('favoritesSection');
+        const list = document.getElementById('favoritesList');
+        list.innerHTML = '';
+        section.hidden = this.favoriteTypes.size === 0;
+
+        this.favoriteTypes.forEach(type => {
+            const meta = this.paletteMeta.get(type);
+            if (!meta) return;
+            const wrapper = document.createElement('div');
+            wrapper.className = 'node-option';
+            const dragButton = document.createElement('button');
+            dragButton.className = 'drag-btn';
+            dragButton.type = 'button';
+            dragButton.dataset.type = type;
+            dragButton.innerHTML = meta.html;
+            wrapper.appendChild(dragButton);
+            wrapper.appendChild(this.createFavoriteButton(type));
+            list.appendChild(wrapper);
+            this.bindPaletteButton(dragButton);
+        });
+
+        document.querySelectorAll('.favorite-btn').forEach(button => {
+            const active = this.favoriteTypes.has(button.dataset.type);
+            button.classList.toggle('is-favorite', active);
+            button.innerHTML = `<span aria-hidden="true">${active ? '★' : '☆'}</span>`;
+            button.title = active ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+            button.setAttribute('aria-label', button.title);
+        });
+    }
+
     bindEvents() {
-        document.querySelectorAll('.drag-btn').forEach(button => button.addEventListener('mousedown', event => this.startGhostDrag(event, button.dataset.type)));
         this.workspace.addEventListener('mousedown', event => {
             const modifier = event.ctrlKey || event.metaKey;
-            if (event.target.classList.contains('connection-waypoint')) modifier ? this.removeWaypoint(event) : this.startWaypointDrag(event);
-            else if (event.target.classList.contains('connection-hit')) { if (modifier) this.disconnectConnection(event.target.dataset.connectionId); }
-            else if (event.target.classList.contains('node-port') && modifier) this.disconnectPort(event.target);
-            else if (event.target.classList.contains('port-out')) this.startConnection(event);
-            else if (!event.target.closest('.node, .group-box, .action-menu, .workspace-topbar')) {
+            if (event.target.classList.contains('connection-waypoint')) {
+                modifier ? this.removeWaypoint(event) : this.startWaypointDrag(event);
+            } else if (event.target.classList.contains('connection-hit')) {
+                if (modifier) this.disconnectConnection(event.target.dataset.connectionId);
+            } else if (event.target.classList.contains('node-port') && modifier) {
+                this.disconnectPort(event.target);
+            } else if (event.target.classList.contains('port-out')) {
+                this.startConnection(event);
+            } else if (!event.target.closest('.node, .action-menu')) {
                 if (event.button === 0 && modifier) this.startMarqueeSelection(event);
                 else if (event.button === 0 || event.button === 1) this.startPan(event);
             }
         });
-        this.workspace.addEventListener('dblclick', event => { if (event.target.classList.contains('connection-hit')) this.addWaypoint(event.target.dataset.connectionId, event.clientX, event.clientY); });
-        this.workspace.addEventListener('wheel', event => { event.preventDefault(); this.zoomBy(event.deltaY > 0 ? -.05 : .05, event.clientX, event.clientY); }, { passive: false });
-        const actions = { 'btn-copy': () => this.copySelected(), 'btn-paste': () => this.paste(), 'btn-delete': () => this.deleteSelected(), 'btn-group': () => this.groupSelected(), 'btn-ungroup': () => this.ungroupSelected(), 'btn-zoom-in': () => this.zoomBy(.05), 'btn-zoom-out': () => this.zoomBy(-.05), 'btn-undo': () => this.undo(), 'btn-redo': () => this.redo() };
-        Object.entries(actions).forEach(([id, handler]) => document.getElementById(id).addEventListener('click', handler));
-        document.getElementById('flowTitle').addEventListener('change', event => { event.target.value = event.target.value.trim() || 'Meu fluxo'; this.commitHistory(); });
-        window.addEventListener('resize', () => this.drawLines());
+
+        this.workspace.addEventListener('dblclick', event => {
+            if (event.target.classList.contains('connection-hit')) this.addWaypoint(event.target.dataset.connectionId, event.clientX, event.clientY);
+        });
+
+        this.workspace.addEventListener('wheel', event => {
+            event.preventDefault();
+            this.zoomBy(event.deltaY > 0 ? -.05 : .05, event.clientX, event.clientY);
+        }, { passive: false });
+
+        const actions = {
+            'btn-copy': () => this.copySelected(),
+            'btn-paste': () => this.paste(),
+            'btn-cut': () => this.cutSelected(),
+            'btn-delete': () => this.deleteSelected(),
+            'btn-export': () => this.exportFlowImage(),
+            'btn-zoom-in': () => this.zoomBy(.05),
+            'btn-zoom-out': () => this.zoomBy(-.05),
+            'btn-undo': () => this.undo(),
+            'btn-redo': () => this.redo()
+        };
+        Object.entries(actions).forEach(([id, handler]) => document.getElementById(id)?.addEventListener('click', handler));
+
+        document.getElementById('actionMenuToggle').addEventListener('click', () => this.toggleActionMenu());
+        document.getElementById('sidebarToggle').addEventListener('click', () => this.toggleSidebar());
+        document.getElementById('sidebarBackdrop').addEventListener('click', () => this.toggleSidebar(false));
+
+        window.addEventListener('resize', () => {
+            this.drawLines();
+            if (window.innerWidth > 900) this.toggleSidebar(false);
+        });
         window.addEventListener('keydown', event => this.handleShortcut(event));
-        window.addEventListener('keyup', event => { if (event.code === 'Space') this.spacePressed = false; });
     }
+
+    toggleActionMenu(force) {
+        const collapsed = typeof force === 'boolean' ? !force : !this.actionMenu.classList.contains('collapsed');
+        this.actionMenu.classList.toggle('collapsed', collapsed);
+        const toggle = document.getElementById('actionMenuToggle');
+        toggle.textContent = collapsed ? '⌄' : '⌃';
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.setAttribute('aria-label', collapsed ? 'Mostrar ações do fluxo' : 'Ocultar ações do fluxo');
+    }
+
+    toggleSidebar(force) {
+        const open = typeof force === 'boolean' ? force : !this.sidebar.classList.contains('open');
+        this.sidebar.classList.toggle('open', open);
+        document.getElementById('sidebarBackdrop').classList.toggle('visible', open);
+        const toggle = document.getElementById('sidebarToggle');
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'Fechar biblioteca de nós' : 'Abrir biblioteca de nós');
+        toggle.querySelector('span').textContent = open ? '×' : '☰';
+    }
+
     handleShortcut(event) {
-        if (event.code === 'Space' && !event.target.matches('input')) { this.spacePressed = true; event.preventDefault(); return; }
-        if (event.target.matches('input')) return;
+        if (event.target instanceof HTMLInputElement) return;
         const modifier = event.ctrlKey || event.metaKey;
-        if (modifier && event.key.toLowerCase() === 'c') { event.preventDefault(); this.copySelected(); }
-        else if (modifier && event.key.toLowerCase() === 'v') { event.preventDefault(); this.paste(); }
-        else if (modifier && event.key.toLowerCase() === 'g') { event.preventDefault(); this.groupSelected(); }
-        else if (modifier && event.key.toLowerCase() === 'z') { event.preventDefault(); event.shiftKey ? this.redo() : this.undo(); }
-        else if (modifier && event.key.toLowerCase() === 'y') { event.preventDefault(); this.redo(); }
+        const key = event.key.toLowerCase();
+        if (modifier && key === 'c') { event.preventDefault(); this.copySelected(); }
+        else if (modifier && key === 'v') { event.preventDefault(); this.paste(); }
+        else if (modifier && key === 'x') { event.preventDefault(); this.cutSelected(); }
+        else if (modifier && key === 'z') { event.preventDefault(); event.shiftKey ? this.redo() : this.undo(); }
+        else if (modifier && key === 'y') { event.preventDefault(); this.redo(); }
         else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); this.deleteSelected(); }
     }
+
     instantiateNode(type, id, x, y) {
-        const constructors = { number: NumberNode, decimal: DecimalNode, pi: PiNode, result: ResultNode, bifurcation: BifurcationNode };
-        const unaryTypes = new Set(['absolute', 'round']);
+        const constructors = {
+            number: NumberNode,
+            decimal: DecimalNode,
+            pi: PiNode,
+            euler: EulerNode,
+            result: ResultNode,
+            bifurcation: BifurcationNode,
+            distance2d: DistanceNode
+        };
+        const unaryTypes = new Set([
+            'absolute', 'round', 'floor', 'ceil', 'sqrt', 'sine', 'cosine', 'tangent',
+            'circleArea', 'circleCircumference', 'squareArea', 'cubeVolume', 'sphereVolume'
+        ]);
         const Klass = constructors[type];
-        return Klass ? new Klass(id, x, y, this) : unaryTypes.has(type) ? new UnaryMathNode(id, type, x, y, this) : new MathNode(id, type, x, y, this);
+        if (Klass) return new Klass(id, x, y, this);
+        if (unaryTypes.has(type)) return new UnaryMathNode(id, type, x, y, this);
+        return new MathNode(id, type, x, y, this);
     }
+
     createNode(type, x, y, options = {}) {
         const node = this.instantiateNode(type, options.id || null, x, y);
-        this.nodes.set(node.id, node); this.canvas.appendChild(node.buildHTML());
+        this.nodes.set(node.id, node);
+        this.canvas.appendChild(node.buildHTML());
         if (options.state) node.importState(options.state);
-        if (options.groupId && this.groups.has(options.groupId)) this.groups.get(options.groupId).nodeIds.push(node.id);
-        if (!options.silent) { this.calculateGraph(); this.commitHistory(); }
+        if (!options.silent) {
+            this.calculateGraph();
+            this.commitHistory();
+        }
         return node;
     }
+
     selectNode(node, additive = false) {
-        if (additive) this.selectedNodes.has(node) ? this.selectedNodes.delete(node) : this.selectedNodes.add(node);
-        else { this.selectedNodes.clear(); this.selectedGroups.clear(); this.selectedNodes.add(node); }
+        if (additive) {
+            this.selectedNodes.has(node) ? this.selectedNodes.delete(node) : this.selectedNodes.add(node);
+        } else {
+            this.selectedNodes.clear();
+            this.selectedNodes.add(node);
+        }
         this.updateSelectionUI();
     }
-    selectGroup(group, additive = false) {
-        if (!additive) { this.selectedNodes.clear(); this.selectedGroups.clear(); }
-        if (additive && this.selectedGroups.has(group.id)) this.selectedGroups.delete(group.id); else this.selectedGroups.add(group.id);
+
+    clearSelection() {
+        this.selectedNodes.clear();
         this.updateSelectionUI();
     }
-    clearSelection() { this.selectedNodes.clear(); this.selectedGroups.clear(); this.updateSelectionUI(); }
+
     updateSelectionUI() {
         this.nodes.forEach(node => node.element.classList.toggle('selected', this.selectedNodes.has(node)));
-        document.querySelectorAll('.group-box').forEach(box => box.classList.toggle('selected', this.selectedGroups.has(box.dataset.groupId)));
-        const nodeCount = this.selectedNodes.size, groupCount = this.selectedGroups.size, total = nodeCount + groupCount;
-        document.getElementById('selectionStatus').textContent = total ? [nodeCount ? `${nodeCount} nó${nodeCount > 1 ? 's' : ''}` : '', groupCount ? `${groupCount} grupo${groupCount > 1 ? 's' : ''}` : ''].filter(Boolean).join(' e ') + ' selecionado' + (total > 1 ? 's' : '') : 'Nenhum elemento selecionado';
-        document.getElementById('btn-group').disabled = nodeCount < 2 || groupCount > 0;
-        document.getElementById('btn-ungroup').disabled = groupCount === 0 && ![...this.groups.values()].some(group => group.nodeIds.some(id => this.selectedNodes.has(this.nodes.get(id))));
-        document.getElementById('btn-copy').disabled = total === 0; document.getElementById('btn-delete').disabled = total === 0;
+        const count = this.selectedNodes.size;
+        document.getElementById('selectionStatus').textContent = count
+            ? `${count} nó${count > 1 ? 's' : ''} selecionado${count > 1 ? 's' : ''}`
+            : 'Nenhum nó selecionado';
+        document.getElementById('btn-copy').disabled = count === 0;
+        document.getElementById('btn-cut').disabled = count === 0;
+        document.getElementById('btn-delete').disabled = count === 0;
+        document.getElementById('btn-paste').disabled = !this.clipboard?.nodes?.length;
     }
-    applyTransform() { this.canvas.style.transform = `translate(${this.pan.x}px, ${this.pan.y}px) scale(${this.scale})`; document.getElementById('zoomLabel').textContent = `${Math.round(this.scale * 100)}%`; document.getElementById('btn-zoom-out').disabled = this.scale <= .5; document.getElementById('btn-zoom-in').disabled = this.scale >= 1.5; }
+
+    applyTransform() {
+        this.canvas.style.transform = `translate(${this.pan.x}px, ${this.pan.y}px) scale(${this.scale})`;
+        document.getElementById('zoomLabel').textContent = `${Math.round(this.scale * 100)}%`;
+        document.getElementById('btn-zoom-out').disabled = this.scale <= .5;
+        document.getElementById('btn-zoom-in').disabled = this.scale >= 1.5;
+        const progress = Math.round((this.scale - .5) * 100);
+        document.querySelector('.zoom-range span').style.width = `${progress}%`;
+    }
+
     zoomBy(delta, clientX, clientY) {
-        const rect = this.workspace.getBoundingClientRect(); const x = clientX ?? rect.left + rect.width / 2; const y = clientY ?? rect.top + rect.height / 2;
-        const old = this.scale; const next = Math.min(1.5, Math.max(.5, Math.round((old + delta) * 20) / 20));
+        const rect = this.workspace.getBoundingClientRect();
+        const x = clientX ?? rect.left + rect.width / 2;
+        const y = clientY ?? rect.top + rect.height / 2;
+        const old = this.scale;
+        const next = Math.min(1.5, Math.max(.5, Math.round((old + delta) * 20) / 20));
         if (next === old) return;
-        const localX = (x - rect.left - this.pan.x) / old; const localY = (y - rect.top - this.pan.y) / old;
-        this.pan.x = x - rect.left - localX * next; this.pan.y = y - rect.top - localY * next; this.scale = next;
-        this.applyTransform(); this.drawLines();
+        const localX = (x - rect.left - this.pan.x) / old;
+        const localY = (y - rect.top - this.pan.y) / old;
+        this.pan.x = x - rect.left - localX * next;
+        this.pan.y = y - rect.top - localY * next;
+        this.scale = next;
+        this.applyTransform();
+        this.drawLines();
     }
+
     startPan(event) {
-        if (event.button !== 0 && event.button !== 1) return; event.preventDefault(); this.workspace.classList.add('is-panning');
-        const origin = { x: event.clientX, y: event.clientY, panX: this.pan.x, panY: this.pan.y }; let moved = false;
-        const move = e => { moved ||= Math.abs(e.clientX - origin.x) + Math.abs(e.clientY - origin.y) > 2; this.pan.x = origin.panX + e.clientX - origin.x; this.pan.y = origin.panY + e.clientY - origin.y; this.applyTransform(); };
-        const up = () => { this.workspace.classList.remove('is-panning'); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (!moved && event.button === 0 && !this.spacePressed) this.clearSelection(); };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
-    }
-    startMarqueeSelection(event) {
-        event.preventDefault(); this.workspace.classList.add('is-selecting'); const workspaceRect = this.workspace.getBoundingClientRect(), box = document.getElementById('selectionBox');
-        const start = { x: event.clientX, y: event.clientY }; const base = event.shiftKey ? new Set(this.selectedNodes) : new Set(); let moved = false;
-        if (!event.shiftKey) { this.selectedNodes.clear(); this.selectedGroups.clear(); this.updateSelectionUI(); }
+        if (event.button !== 0 && event.button !== 1) return;
+        event.preventDefault();
+        this.workspace.classList.add('is-panning');
+        const origin = { x: event.clientX, y: event.clientY, panX: this.pan.x, panY: this.pan.y };
+        let moved = false;
         const move = current => {
-            const left = Math.min(start.x, current.clientX), top = Math.min(start.y, current.clientY), right = Math.max(start.x, current.clientX), bottom = Math.max(start.y, current.clientY);
+            moved ||= Math.abs(current.clientX - origin.x) + Math.abs(current.clientY - origin.y) > 2;
+            this.pan.x = origin.panX + current.clientX - origin.x;
+            this.pan.y = origin.panY + current.clientY - origin.y;
+            this.applyTransform();
+        };
+        const up = () => {
+            this.workspace.classList.remove('is-panning');
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', up);
+            if (!moved && event.button === 0) this.clearSelection();
+        };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', up);
+    }
+
+    startMarqueeSelection(event) {
+        event.preventDefault();
+        this.workspace.classList.add('is-selecting');
+        const workspaceRect = this.workspace.getBoundingClientRect();
+        const box = document.getElementById('selectionBox');
+        const start = { x: event.clientX, y: event.clientY };
+        const base = event.shiftKey ? new Set(this.selectedNodes) : new Set();
+        let moved = false;
+        if (!event.shiftKey) {
+            this.selectedNodes.clear();
+            this.updateSelectionUI();
+        }
+        const move = current => {
+            const left = Math.min(start.x, current.clientX);
+            const top = Math.min(start.y, current.clientY);
+            const right = Math.max(start.x, current.clientX);
+            const bottom = Math.max(start.y, current.clientY);
             moved ||= Math.abs(current.clientX - start.x) > 3 || Math.abs(current.clientY - start.y) > 3;
-            Object.assign(box.style, { left: `${left - workspaceRect.left}px`, top: `${top - workspaceRect.top}px`, width: `${right - left}px`, height: `${bottom - top}px` }); box.classList.toggle('visible', moved);
-            if (!moved) return; this.selectedNodes = new Set(base);
-            this.nodes.forEach(node => { const rect = node.element.getBoundingClientRect(); if (rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top) this.selectedNodes.add(node); });
+            Object.assign(box.style, {
+                left: `${left - workspaceRect.left}px`,
+                top: `${top - workspaceRect.top}px`,
+                width: `${right - left}px`,
+                height: `${bottom - top}px`
+            });
+            box.classList.toggle('visible', moved);
+            if (!moved) return;
+            this.selectedNodes = new Set(base);
+            this.nodes.forEach(node => {
+                const rect = node.element.getBoundingClientRect();
+                if (rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top) this.selectedNodes.add(node);
+            });
             this.updateSelectionUI();
         };
-        const up = () => { box.classList.remove('visible'); this.workspace.classList.remove('is-selecting'); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (!moved && !event.shiftKey) this.clearSelection(); };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
-    }
-    startNodeDrag(event, anchor) {
-        if (event.button !== 0) return; event.stopPropagation();
-        if (!this.selectedNodes.has(anchor) || event.shiftKey) this.selectNode(anchor, event.shiftKey); else { this.selectedGroups.clear(); this.updateSelectionUI(); }
-        const moving = this.selectedNodes.has(anchor) ? [...this.selectedNodes] : [anchor];
-        const movingIds = new Set(moving.map(node => node.id)), initial = moving.map(node => ({ node, x: node.x, y: node.y })), routes = this.connections.filter(connection => movingIds.has(connection.fromNode) && movingIds.has(connection.toNode)).map(connection => ({ connection: this.normalizeConnection(connection), points: (connection.waypoints || []).map(point => ({ ...point })) })), start = { x: event.clientX, y: event.clientY }; let changed = false;
-        const move = e => { const dx = (e.clientX - start.x) / this.scale, dy = (e.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; initial.forEach(item => { item.node.x = item.x + dx; item.node.y = item.y + dy; item.node.element.style.left = `${item.node.x}px`; item.node.element.style.top = `${item.node.y}px`; }); routes.forEach(route => { route.connection.waypoints = route.points.map(point => ({ x: point.x + dx, y: point.y + dy })); }); this.drawLines(); };
-        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) { moving.forEach(node => this.reassignNodeByPosition(node)); this.renderGroups(); this.commitHistory(); } };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
-    }
-    startGhostDrag(event, type) {
-        event.preventDefault(); const previewNode = this.instantiateNode(type, `preview_${Date.now()}`, 0, 0); const ghost = previewNode.buildHTML(); ghost.classList.add('ghost-mode'); document.body.appendChild(ghost);
-        const move = e => { ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px`; const point = this.clientToCanvas(e.clientX, e.clientY); this.highlightGroupAt(point.x, point.y); }; move(event);
-        const up = e => { const previewHeight = ghost.offsetHeight || 100; ghost.remove(); this.highlightGroupAt(null, null); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); const rect = this.workspace.getBoundingClientRect(); if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) { const point = this.clientToCanvas(e.clientX, e.clientY), x = point.x - 120, y = point.y - previewHeight / 2; const group = this.groupAtPoint(point.x, point.y); this.createNode(type, x, y, { groupId: group?.id, silent: true }); this.renderGroups(); this.calculateGraph(); this.commitHistory(); if (group) this.showToast(`Nó adicionado a “${group.name}”.`); } };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
-    }
-    clientToCanvas(clientX, clientY) { const rect = this.workspace.getBoundingClientRect(); return { x: (clientX - rect.left - this.pan.x) / this.scale, y: (clientY - rect.top - this.pan.y) / this.scale }; }
-    portPoint(element) { const port = element.getBoundingClientRect(), canvas = this.canvas.getBoundingClientRect(); return { x: (port.left - canvas.left + port.width / 2) / this.scale, y: (port.top - canvas.top + port.height / 2) / this.scale }; }
-    curve(start, end) { const direction = end.x >= start.x ? 1 : -1, bend = Math.max(55, Math.abs(end.x - start.x) * .42); return `M ${start.x} ${start.y} C ${start.x + bend * direction} ${start.y}, ${end.x - bend * direction} ${end.y}, ${end.x} ${end.y}`; }
-    routePath(points) { return points.slice(0, -1).map((point, index) => this.curve(point, points[index + 1])).join(' '); }
-    normalizeConnection(connection) { connection.id ||= `connection_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`; connection.waypoints = Array.isArray(connection.waypoints) ? connection.waypoints : []; return connection; }
-    connectionPoints(connection) {
-        const from = this.canvas.querySelector(`.port-out[data-node="${connection.fromNode}"][data-port="${connection.fromPort}"]`), to = this.canvas.querySelector(`.port-in[data-node="${connection.toNode}"][data-port="${connection.toPort}"]`);
-        if (!from || !to) return null; return [this.portPoint(from), ...connection.waypoints.map(point => ({ ...point })), this.portPoint(to)];
-    }
-    startConnection(event) {
-        event.stopPropagation(); const source = event.target;
-        const temp = document.createElementNS('http://www.w3.org/2000/svg', 'path'); temp.classList.add('connection-temp'); this.svg.appendChild(temp);
-        const start = this.portPoint(source);
-        const move = e => { const rect = this.canvas.getBoundingClientRect(); temp.setAttribute('d', this.curve(start, { x: (e.clientX - rect.left) / this.scale, y: (e.clientY - rect.top) / this.scale })); };
-        const up = e => {
-            temp.remove(); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
-            const target = e.target.closest?.('.port-in'); if (!target) return;
-            const connection = { id: `connection_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, fromNode: source.dataset.node, fromPort: source.dataset.port, toNode: target.dataset.node, toPort: target.dataset.port, waypoints: [] };
-            if (connection.fromNode === connection.toNode || this.wouldCreateCycle(connection)) { this.showToast('Essa conexão criaria um ciclo inválido.'); return; }
-            this.connections = this.connections.filter(item => !((item.toNode === connection.toNode && item.toPort === connection.toPort) || (item.fromNode === connection.fromNode && item.fromPort === connection.fromPort)));
-            this.connections.push(connection); this.drawLines(); this.calculateGraph(); this.commitHistory();
+        const up = () => {
+            box.classList.remove('visible');
+            this.workspace.classList.remove('is-selecting');
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', up);
+            if (!moved && !event.shiftKey) this.clearSelection();
         };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', up);
     }
-    wouldCreateCycle(candidate) {
-        const seen = new Set(); const visit = id => { if (id === candidate.fromNode) return true; if (seen.has(id)) return false; seen.add(id); return this.connections.filter(c => c.fromNode === id).some(c => visit(c.toNode)); };
+
+    startNodeDrag(event, anchor) {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!this.selectedNodes.has(anchor) || event.shiftKey) this.selectNode(anchor, event.shiftKey);
+        const moving = this.selectedNodes.has(anchor) ? [...this.selectedNodes] : [anchor];
+        const movingIds = new Set(moving.map(node => node.id));
+        const initial = moving.map(node => ({ node, x: node.x, y: node.y }));
+        const routes = this.connections
+            .filter(connection => movingIds.has(connection.fromNode) && movingIds.has(connection.toNode))
+            .map(connection => ({ connection: this.normalizeConnection(connection), points: connection.waypoints.map(point => ({ ...point })) }));
+        const start = { x: event.clientX, y: event.clientY };
+        let changed = false;
+        const move = current => {
+            const dx = (current.clientX - start.x) / this.scale;
+            const dy = (current.clientY - start.y) / this.scale;
+            changed ||= Math.abs(dx) + Math.abs(dy) > 1;
+            initial.forEach(item => {
+                item.node.x = item.x + dx;
+                item.node.y = item.y + dy;
+                item.node.element.style.left = `${item.node.x}px`;
+                item.node.element.style.top = `${item.node.y}px`;
+            });
+            routes.forEach(route => {
+                route.connection.waypoints = route.points.map(point => ({ x: point.x + dx, y: point.y + dy }));
+            });
+            this.drawLines();
+        };
+        const up = () => {
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', up);
+            if (changed) this.commitHistory();
+        };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', up);
+    }
+
+    startGhostDrag(event, type) {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const previewNode = this.instantiateNode(type, `preview_${Date.now()}`, 0, 0);
+        const ghost = previewNode.buildHTML();
+        ghost.classList.add('ghost-mode');
+        document.body.appendChild(ghost);
+        const move = current => {
+            ghost.style.left = `${current.clientX}px`;
+            ghost.style.top = `${current.clientY}px`;
+        };
+        move(event);
+        const up = current => {
+            const previewHeight = ghost.offsetHeight || 160;
+            ghost.remove();
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', up);
+            const rect = this.workspace.getBoundingClientRect();
+            if (current.clientX < rect.left || current.clientX > rect.right || current.clientY < rect.top || current.clientY > rect.bottom) return;
+            const point = this.clientToCanvas(current.clientX, current.clientY);
+            this.createNode(type, point.x - 130, point.y - previewHeight / 2, { silent: true });
+            this.calculateGraph();
+            this.commitHistory();
+            if (window.innerWidth <= 900) this.toggleSidebar(false);
+        };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', up);
+    }
+
+    clientToCanvas(clientX, clientY) {
+        const rect = this.workspace.getBoundingClientRect();
+        return {
+            x: (clientX - rect.left - this.pan.x) / this.scale,
+            y: (clientY - rect.top - this.pan.y) / this.scale
+        };
+    }
+
+    portPoint(element) {
+        const port = element.getBoundingClientRect();
+        const canvas = this.canvas.getBoundingClientRect();
+        return {
+            x: (port.left - canvas.left + port.width / 2) / this.scale,
+            y: (port.top - canvas.top + port.height / 2) / this.scale
+        };
+    }
+
+    curve(start, end) {
+        const direction = end.x >= start.x ? 1 : -1;
+        const bend = Math.max(55, Math.abs(end.x - start.x) * .42);
+        return `M ${start.x} ${start.y} C ${start.x + bend * direction} ${start.y}, ${end.x - bend * direction} ${end.y}, ${end.x} ${end.y}`;
+    }
+
+    routePath(points) {
+        return points.slice(0, -1).map((point, index) => this.curve(point, points[index + 1])).join(' ');
+    }
+
+    normalizeConnection(connection) {
+        connection.id ||= `connection_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        connection.waypoints = Array.isArray(connection.waypoints) ? connection.waypoints : [];
+        return connection;
+    }
+
+    connectionPoints(connection) {
+        const from = this.canvas.querySelector(`.port-out[data-node="${connection.fromNode}"][data-port="${connection.fromPort}"]`);
+        const to = this.canvas.querySelector(`.port-in[data-node="${connection.toNode}"][data-port="${connection.toPort}"]`);
+        if (!from || !to) return null;
+        return [this.portPoint(from), ...connection.waypoints.map(point => ({ ...point })), this.portPoint(to)];
+    }
+
+    startConnection(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        const source = event.target;
+        const temp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        temp.classList.add('connection-temp');
+        this.svg.appendChild(temp);
+        const start = this.portPoint(source);
+        const move = current => {
+            const rect = this.canvas.getBoundingClientRect();
+            const end = { x: (current.clientX - rect.left) / this.scale, y: (current.clientY - rect.top) / this.scale };
+            temp.setAttribute('d', this.curve(start, end));
+        };
+        const up = current => {
+            temp.remove();
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', up);
+            const target = current.target.closest?.('.port-in');
+            if (!target) return;
+            const connection = {
+                id: `connection_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                fromNode: source.dataset.node,
+                fromPort: source.dataset.port,
+                toNode: target.dataset.node,
+                toPort: target.dataset.port,
+                waypoints: []
+            };
+            if (connection.fromNode === connection.toNode) {
+                this.showToast('Um nó não pode ser conectado a ele mesmo.');
+                return;
+            }
+            const remaining = this.connections.filter(item => !(
+                (item.toNode === connection.toNode && item.toPort === connection.toPort)
+                || (item.fromNode === connection.fromNode && item.fromPort === connection.fromPort)
+            ));
+            if (this.wouldCreateCycle(connection, remaining)) {
+                this.showToast('Essa conexão criaria um ciclo inválido.');
+                return;
+            }
+            this.connections = [...remaining, connection];
+            this.drawLines();
+            this.calculateGraph();
+            this.commitHistory();
+        };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', up);
+    }
+
+    wouldCreateCycle(candidate, connections = this.connections) {
+        const seen = new Set();
+        const visit = id => {
+            if (id === candidate.fromNode) return true;
+            if (seen.has(id)) return false;
+            seen.add(id);
+            return connections.filter(connection => connection.fromNode === id).some(connection => visit(connection.toNode));
+        };
         return visit(candidate.toNode);
     }
+
     disconnectPort(port) {
-        const before = this.connections.length, nodeId = port.dataset.node, portName = port.dataset.port, isOutput = port.classList.contains('port-out');
-        this.connections = this.connections.filter(connection => isOutput ? !(connection.fromNode === nodeId && connection.fromPort === portName) : !(connection.toNode === nodeId && connection.toPort === portName));
-        if (this.connections.length !== before) { this.drawLines(); this.calculateGraph(); this.commitHistory(); this.showToast('Conexão desfeita.'); }
+        const before = this.connections.length;
+        const nodeId = port.dataset.node;
+        const portName = port.dataset.port;
+        const isOutput = port.classList.contains('port-out');
+        this.connections = this.connections.filter(connection => isOutput
+            ? !(connection.fromNode === nodeId && connection.fromPort === portName)
+            : !(connection.toNode === nodeId && connection.toPort === portName));
+        if (this.connections.length !== before) {
+            this.drawLines();
+            this.calculateGraph();
+            this.commitHistory();
+            this.showToast('Conexão desfeita.');
+        }
     }
+
     disconnectConnection(connectionId) {
-        const before = this.connections.length; this.connections = this.connections.filter(connection => this.normalizeConnection(connection).id !== connectionId);
-        if (this.connections.length !== before) { this.drawLines(); this.calculateGraph(); this.commitHistory(); this.showToast('Conexão desfeita.'); }
+        const before = this.connections.length;
+        this.connections = this.connections.filter(connection => this.normalizeConnection(connection).id !== connectionId);
+        if (this.connections.length !== before) {
+            this.drawLines();
+            this.calculateGraph();
+            this.commitHistory();
+            this.showToast('Conexão desfeita.');
+        }
     }
+
     distanceToSegment(point, start, end) {
-        const dx = end.x - start.x, dy = end.y - start.y, lengthSquared = dx * dx + dy * dy; if (!lengthSquared) return Math.hypot(point.x - start.x, point.y - start.y);
-        const amount = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared)), projected = { x: start.x + amount * dx, y: start.y + amount * dy }; return Math.hypot(point.x - projected.x, point.y - projected.y);
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const lengthSquared = dx * dx + dy * dy;
+        if (!lengthSquared) return Math.hypot(point.x - start.x, point.y - start.y);
+        const amount = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+        const projected = { x: start.x + amount * dx, y: start.y + amount * dy };
+        return Math.hypot(point.x - projected.x, point.y - projected.y);
     }
+
     addWaypoint(connectionId, clientX, clientY) {
-        const connection = this.connections.find(item => this.normalizeConnection(item).id === connectionId); if (!connection) return; const point = this.clientToCanvas(clientX, clientY), points = this.connectionPoints(connection); if (!points) return;
-        let segmentIndex = 0, distance = Infinity; for (let index = 0; index < points.length - 1; index++) { const current = this.distanceToSegment(point, points[index], points[index + 1]); if (current < distance) { distance = current; segmentIndex = index; } }
-        connection.waypoints.splice(segmentIndex, 0, point); this.drawLines(); this.commitHistory(); this.showToast('Ponto de rota adicionado. Arraste para ajustar o fio.');
+        const connection = this.connections.find(item => this.normalizeConnection(item).id === connectionId);
+        if (!connection) return;
+        const point = this.clientToCanvas(clientX, clientY);
+        const points = this.connectionPoints(connection);
+        if (!points) return;
+        let segmentIndex = 0;
+        let distance = Infinity;
+        for (let index = 0; index < points.length - 1; index += 1) {
+            const current = this.distanceToSegment(point, points[index], points[index + 1]);
+            if (current < distance) {
+                distance = current;
+                segmentIndex = index;
+            }
+        }
+        connection.waypoints.splice(segmentIndex, 0, point);
+        this.drawLines();
+        this.commitHistory();
+        this.showToast('Ponto de rota adicionado. Arraste-o para ajustar o fio.');
     }
+
     startWaypointDrag(event) {
-        if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); const connection = this.connections.find(item => this.normalizeConnection(item).id === event.target.dataset.connectionId), index = Number(event.target.dataset.index); if (!connection || !connection.waypoints[index]) return; const initial = { ...connection.waypoints[index] }, start = { x: event.clientX, y: event.clientY }; let changed = false;
-        const move = current => { const dx = (current.clientX - start.x) / this.scale, dy = (current.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; connection.waypoints[index] = { x: initial.x + dx, y: initial.y + dy }; this.drawLines(); };
-        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) this.commitHistory(); };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const connection = this.connections.find(item => this.normalizeConnection(item).id === event.target.dataset.connectionId);
+        const index = Number(event.target.dataset.index);
+        if (!connection || !connection.waypoints[index]) return;
+        const initial = { ...connection.waypoints[index] };
+        const start = { x: event.clientX, y: event.clientY };
+        let changed = false;
+        const move = current => {
+            const dx = (current.clientX - start.x) / this.scale;
+            const dy = (current.clientY - start.y) / this.scale;
+            changed ||= Math.abs(dx) + Math.abs(dy) > 1;
+            connection.waypoints[index] = { x: initial.x + dx, y: initial.y + dy };
+            this.drawLines();
+        };
+        const up = () => {
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', up);
+            if (changed) this.commitHistory();
+        };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', up);
     }
+
     removeWaypoint(event) {
-        event.preventDefault(); event.stopPropagation(); const connection = this.connections.find(item => this.normalizeConnection(item).id === event.target.dataset.connectionId), index = Number(event.target.dataset.index); if (!connection || !connection.waypoints[index]) return; connection.waypoints.splice(index, 1); this.drawLines(); this.commitHistory(); this.showToast('Ponto de rota removido.');
+        event.preventDefault();
+        event.stopPropagation();
+        const connection = this.connections.find(item => this.normalizeConnection(item).id === event.target.dataset.connectionId);
+        const index = Number(event.target.dataset.index);
+        if (!connection || !connection.waypoints[index]) return;
+        connection.waypoints.splice(index, 1);
+        this.drawLines();
+        this.commitHistory();
+        this.showToast('Ponto de rota removido.');
     }
+
     drawLines() {
         this.svg.querySelectorAll('.connection, .connection-hit, .connection-waypoint').forEach(element => element.remove());
         this.connections.forEach(rawConnection => {
-            const connection = this.normalizeConnection(rawConnection), points = this.connectionPoints(connection); if (!points) return; const pathData = this.routePath(points);
-            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.classList.add('connection'); path.setAttribute('d', pathData); this.svg.appendChild(path);
-            const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'path'); hitArea.classList.add('connection-hit'); hitArea.dataset.connectionId = connection.id; hitArea.setAttribute('d', pathData); this.svg.appendChild(hitArea);
-            connection.waypoints.forEach((point, index) => { const handle = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); handle.classList.add('connection-waypoint'); handle.dataset.connectionId = connection.id; handle.dataset.index = index; handle.setAttribute('cx', point.x); handle.setAttribute('cy', point.y); handle.setAttribute('r', 6); this.svg.appendChild(handle); });
+            const connection = this.normalizeConnection(rawConnection);
+            const points = this.connectionPoints(connection);
+            if (!points) return;
+            const pathData = this.routePath(points);
+
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.classList.add('connection');
+            path.setAttribute('d', pathData);
+            this.svg.appendChild(path);
+
+            const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            hitArea.classList.add('connection-hit');
+            hitArea.dataset.connectionId = connection.id;
+            hitArea.setAttribute('d', pathData);
+            this.svg.appendChild(hitArea);
+
+            connection.waypoints.forEach((point, index) => {
+                const handle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                handle.classList.add('connection-waypoint');
+                handle.dataset.connectionId = connection.id;
+                handle.dataset.index = index;
+                handle.setAttribute('cx', point.x);
+                handle.setAttribute('cy', point.y);
+                handle.setAttribute('r', 6);
+                this.svg.appendChild(handle);
+            });
         });
     }
+
     calculateGraph() {
-        document.querySelectorAll('.port-preview').forEach(element => element.textContent = '—'); this.evaluationStack.clear();
-        this.nodes.forEach(node => { try { this.evaluateNode(node.id); } catch { /* nós incompletos permanecem sem valor */ } });
+        document.querySelectorAll('.port-preview').forEach(element => { element.textContent = '—'; });
+        this.evaluationStack.clear();
+        this.nodes.forEach(node => {
+            try { this.evaluateNode(node.id); } catch { /* nós incompletos permanecem sem valor */ }
+        });
     }
+
     evaluateNode(nodeId) {
         if (this.evaluationStack.has(nodeId)) return {};
-        const node = this.nodes.get(nodeId); if (!node) return {};
-        this.evaluationStack.add(nodeId); const result = node.evaluate(); this.evaluationStack.delete(nodeId); return result;
+        const node = this.nodes.get(nodeId);
+        if (!node) return {};
+        this.evaluationStack.add(nodeId);
+        try { return node.evaluate(); }
+        finally { this.evaluationStack.delete(nodeId); }
     }
+
     getInputValue(nodeId, port) {
-        const connection = this.connections.find(item => item.toNode === nodeId && item.toPort === port); if (!connection) return 0;
-        const source = this.nodes.get(connection.fromNode); if (!source) return 0;
+        const connection = this.connections.find(item => item.toNode === nodeId && item.toPort === port);
+        if (!connection) return 0;
+        const source = this.nodes.get(connection.fromNode);
+        if (!source) return 0;
         const value = this.evaluateNode(source.id)[connection.fromPort] ?? 0;
-        const preview = document.getElementById(`prev_${port}_${nodeId}`); if (preview) preview.textContent = source.format(value); return value;
+        const preview = document.getElementById(`prev_${port}_${nodeId}`);
+        if (preview) preview.textContent = source.format(value);
+        return value;
     }
+
     copySelected() {
-        const chosenGroups = [...this.selectedGroups].map(id => this.groups.get(id)).filter(Boolean), nodeIds = new Set([...this.selectedNodes].map(node => node.id));
-        chosenGroups.forEach(group => group.nodeIds.forEach(id => nodeIds.add(id))); if (!nodeIds.size && !chosenGroups.length) return;
+        const nodeIds = new Set([...this.selectedNodes].map(node => node.id));
+        if (!nodeIds.size) return;
         this.clipboard = {
             nodes: [...nodeIds].map(id => ({ oldId: id, ...this.nodes.get(id).serialize() })),
-            connections: this.connections.filter(connection => nodeIds.has(connection.fromNode) && nodeIds.has(connection.toNode)).map(connection => { this.normalizeConnection(connection); return { ...connection, waypoints: connection.waypoints.map(point => ({ ...point })) }; }),
-            groups: chosenGroups.map(group => ({ ...group, nodeIds: [...group.nodeIds] }))
+            connections: this.connections
+                .filter(connection => nodeIds.has(connection.fromNode) && nodeIds.has(connection.toNode))
+                .map(connection => {
+                    this.normalizeConnection(connection);
+                    return { ...connection, waypoints: connection.waypoints.map(point => ({ ...point })) };
+                })
         };
-        this.pasteOffset = 0; this.showToast(`${nodeIds.size} nó(s) e ${chosenGroups.length} grupo(s) copiado(s).`); document.getElementById('btn-paste').disabled = false;
+        this.pasteOffset = 0;
+        this.updateSelectionUI();
+        this.showToast(`${nodeIds.size} nó${nodeIds.size > 1 ? 's copiados' : ' copiado'}.`);
     }
+
     paste() {
-        if (!this.clipboard?.nodes?.length) { this.showToast('Nada para colar.'); return; }
-        this.pasteOffset = (this.pasteOffset || 0) + 28; const offset = this.pasteOffset, idMap = new Map(); this.clearSelection();
-        this.clipboard.nodes.forEach(data => { const node = this.createNode(data.type, data.x + offset, data.y + offset, { state: data.state, silent: true }); idMap.set(data.oldId, node.id); });
-        this.clipboard.connections.forEach(connection => this.connections.push({ ...connection, id: `connection_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, fromNode: idMap.get(connection.fromNode), toNode: idMap.get(connection.toNode), waypoints: (connection.waypoints || []).map(point => ({ x: point.x + offset, y: point.y + offset })) }));
-        const groupedNewNodes = new Set();
-        this.clipboard.groups.forEach(group => { const id = `group_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`; this.groups.set(id, { id, name: `${group.name} — cópia`, x: group.x + offset, y: group.y + offset, width: group.width, height: group.height, nodeIds: group.nodeIds.map(nodeId => idMap.get(nodeId)).filter(Boolean) }); this.selectedGroups.add(id); group.nodeIds.forEach(nodeId => groupedNewNodes.add(idMap.get(nodeId))); });
-        idMap.forEach(nodeId => { if (!groupedNewNodes.has(nodeId)) this.selectedNodes.add(this.nodes.get(nodeId)); });
-        this.renderGroups(); this.updateSelectionUI(); this.drawLines(); this.calculateGraph(); this.commitHistory();
+        if (!this.clipboard?.nodes?.length) {
+            this.showToast('Nada para colar.');
+            return;
+        }
+        this.pasteOffset += 28;
+        const offset = this.pasteOffset;
+        const idMap = new Map();
+        this.clearSelection();
+        this.clipboard.nodes.forEach(data => {
+            const node = this.createNode(data.type, data.x + offset, data.y + offset, { state: data.state, silent: true });
+            idMap.set(data.oldId, node.id);
+            this.selectedNodes.add(node);
+        });
+        this.clipboard.connections.forEach(connection => {
+            this.connections.push({
+                ...connection,
+                id: `connection_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                fromNode: idMap.get(connection.fromNode),
+                toNode: idMap.get(connection.toNode),
+                waypoints: (connection.waypoints || []).map(point => ({ x: point.x + offset, y: point.y + offset }))
+            });
+        });
+        this.updateSelectionUI();
+        this.drawLines();
+        this.calculateGraph();
+        this.commitHistory();
+        this.showToast(`${idMap.size} nó${idMap.size > 1 ? 's colados' : ' colado'}.`);
     }
-    deleteSelected() {
-        const groupIds = new Set(this.selectedGroups), nodeIds = new Set([...this.selectedNodes].map(node => node.id)); groupIds.forEach(id => this.groups.get(id)?.nodeIds.forEach(nodeId => nodeIds.add(nodeId)));
-        if (!groupIds.size && !nodeIds.size) return; groupIds.forEach(id => this.groups.delete(id));
-        nodeIds.forEach(id => { this.nodes.get(id)?.element.remove(); this.nodes.delete(id); }); this.connections = this.connections.filter(connection => !nodeIds.has(connection.fromNode) && !nodeIds.has(connection.toNode));
-        this.groups.forEach(group => { group.nodeIds = group.nodeIds.filter(id => !nodeIds.has(id)); }); this.clearSelection(); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.commitHistory();
+
+    cutSelected() {
+        const count = this.selectedNodes.size;
+        if (!count) return;
+        this.copySelected();
+        this.deleteSelected(true);
+        this.showToast(`${count} nó${count > 1 ? 's recortados' : ' recortado'}.`);
     }
-    groupSelected() {
-        if (this.selectedNodes.size < 2 || this.selectedGroups.size) return; const nodeIds = [...this.selectedNodes].map(node => node.id); this.groups.forEach(group => { group.nodeIds = group.nodeIds.filter(id => !nodeIds.includes(id)); });
-        const id = `group_${Date.now()}`, number = this.groups.size + 1, bounds = this.boundsForNodes(nodeIds); this.groups.set(id, { id, name: `Grupo ${number}`, nodeIds, ...bounds }); this.selectedNodes.clear(); this.selectedGroups.add(id); this.renderGroups(); this.updateSelectionUI(); this.commitHistory(); this.showToast('Grupo criado. Arraste a área ou use as alças para redimensionar.');
+
+    deleteSelected(quiet = false) {
+        const nodeIds = new Set([...this.selectedNodes].map(node => node.id));
+        if (!nodeIds.size) return;
+        nodeIds.forEach(id => {
+            this.nodes.get(id)?.element.remove();
+            this.nodes.delete(id);
+        });
+        this.connections = this.connections.filter(connection => !nodeIds.has(connection.fromNode) && !nodeIds.has(connection.toNode));
+        this.clearSelection();
+        this.drawLines();
+        this.calculateGraph();
+        this.commitHistory();
+        if (!quiet) this.showToast(`${nodeIds.size} nó${nodeIds.size > 1 ? 's excluídos' : ' excluído'}.`);
     }
-    ungroupSelected() {
-        const nodeIds = new Set([...this.selectedNodes].map(node => node.id)), groupIds = new Set(this.selectedGroups); this.groups.forEach((group, id) => { if (group.nodeIds.some(nodeId => nodeIds.has(nodeId))) groupIds.add(id); }); if (!groupIds.size) return;
-        groupIds.forEach(id => this.groups.delete(id)); this.clearSelection(); this.renderGroups(); this.commitHistory(); this.showToast('Grupo desfeito. Os nós foram mantidos.');
+
+    roundedRectPath(context, x, y, width, height, radius) {
+        const r = Math.min(radius, width / 2, height / 2);
+        context.beginPath();
+        context.moveTo(x + r, y);
+        context.lineTo(x + width - r, y);
+        context.quadraticCurveTo(x + width, y, x + width, y + r);
+        context.lineTo(x + width, y + height - r);
+        context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+        context.lineTo(x + r, y + height);
+        context.quadraticCurveTo(x, y + height, x, y + height - r);
+        context.lineTo(x, y + r);
+        context.quadraticCurveTo(x, y, x + r, y);
+        context.closePath();
     }
-    cleanupGroups() { this.groups.forEach(group => { group.nodeIds = [...new Set(group.nodeIds)].filter(nodeId => this.nodes.has(nodeId)); }); [...this.selectedGroups].forEach(id => { if (!this.groups.has(id)) this.selectedGroups.delete(id); }); }
-    boundsForNodes(nodeIds) { const nodes = nodeIds.map(id => this.nodes.get(id)).filter(Boolean); if (!nodes.length) return { x: 2500, y: 2500, width: 300, height: 220 }; const x = Math.min(...nodes.map(node => node.x)) - 28, y = Math.min(...nodes.map(node => node.y)) - 44, right = Math.max(...nodes.map(node => node.x + (node.element.offsetWidth || 240))) + 28, bottom = Math.max(...nodes.map(node => node.y + (node.element.offsetHeight || 100))) + 28; return { x, y, width: Math.max(290, right - x), height: Math.max(180, bottom - y) }; }
-    ensureGroupBounds(group) { if (![group.x, group.y, group.width, group.height].every(Number.isFinite)) Object.assign(group, this.boundsForNodes(group.nodeIds)); group.width = Math.max(180, group.width); group.height = Math.max(130, group.height); return group; }
-    groupBounds(group) { this.ensureGroupBounds(group); return { left: group.x, top: group.y, right: group.x + group.width, bottom: group.y + group.height, width: group.width, height: group.height }; }
-    groupAtPoint(x, y) { return [...this.groups.values()].reverse().find(group => { const bounds = this.groupBounds(group); return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom; }); }
-    highlightGroupAt(x, y) { const group = x === null ? null : this.groupAtPoint(x, y); document.querySelectorAll('.group-box').forEach(box => box.classList.toggle('drop-target', box.dataset.groupId === group?.id)); }
-    reassignNodeByPosition(node) {
-        const target = this.groupAtPoint(node.x + (node.element.offsetWidth || 240) / 2, node.y + (node.element.offsetHeight || 100) / 2); let changed = false;
-        this.groups.forEach(group => { if (group.id !== target?.id && group.nodeIds.includes(node.id)) { group.nodeIds = group.nodeIds.filter(id => id !== node.id); changed = true; } });
-        if (target && !target.nodeIds.includes(node.id)) { target.nodeIds.push(node.id); changed = true; } return changed;
+
+    drawExportConnection(context, points) {
+        context.beginPath();
+        points.slice(0, -1).forEach((start, index) => {
+            const end = points[index + 1];
+            const direction = end.x >= start.x ? 1 : -1;
+            const bend = Math.max(55, Math.abs(end.x - start.x) * .42);
+            context.moveTo(start.x, start.y);
+            context.bezierCurveTo(start.x + bend * direction, start.y, end.x - bend * direction, end.y, end.x, end.y);
+        });
+        context.stroke();
     }
-    startGroupDrag(event, group) {
-        if (event.button !== 0 || event.target.closest('.group-title, .group-resize-handle')) return; event.preventDefault(); event.stopPropagation();
-        if (!this.selectedGroups.has(group.id) || event.shiftKey) this.selectGroup(group, event.shiftKey); else { this.selectedNodes.clear(); this.updateSelectionUI(); }
-        const movingGroups = [...this.selectedGroups].map(id => this.groups.get(id)).filter(Boolean), movingNodeIds = new Set(); movingGroups.forEach(item => item.nodeIds.forEach(id => movingNodeIds.add(id)));
-        const groupsStart = movingGroups.map(item => ({ item, x: item.x, y: item.y })), nodesStart = [...movingNodeIds].map(id => this.nodes.get(id)).filter(Boolean).map(node => ({ node, x: node.x, y: node.y })), routes = this.connections.filter(connection => movingNodeIds.has(connection.fromNode) && movingNodeIds.has(connection.toNode)).map(connection => ({ connection: this.normalizeConnection(connection), points: (connection.waypoints || []).map(point => ({ ...point })) })), start = { x: event.clientX, y: event.clientY }; let changed = false;
-        const move = current => { const dx = (current.clientX - start.x) / this.scale, dy = (current.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; groupsStart.forEach(entry => { entry.item.x = entry.x + dx; entry.item.y = entry.y + dy; }); nodesStart.forEach(entry => { entry.node.x = entry.x + dx; entry.node.y = entry.y + dy; entry.node.element.style.left = `${entry.node.x}px`; entry.node.element.style.top = `${entry.node.y}px`; }); routes.forEach(route => { route.connection.waypoints = route.points.map(point => ({ x: point.x + dx, y: point.y + dy })); }); this.renderGroups(); this.drawLines(); };
-        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) this.commitHistory(); };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+
+    drawExportNode(context, node, width, height) {
+        const category = node.category();
+        const accent = CATEGORY_COLORS[category];
+        this.roundedRectPath(context, node.x, node.y, width, height, 15);
+        const gradient = context.createLinearGradient(node.x, node.y, node.x + width, node.y + height);
+        gradient.addColorStop(0, '#18243d');
+        gradient.addColorStop(1, '#10182a');
+        context.fillStyle = gradient;
+        context.fill();
+        context.strokeStyle = '#3a4a6d';
+        context.lineWidth = 1.5;
+        context.stroke();
+
+        context.fillStyle = accent;
+        context.fillRect(node.x + 12, node.y, width - 24, 3);
+        context.fillStyle = `${accent}18`;
+        context.fillRect(node.x + 1, node.y + 3, width - 2, 58);
+        context.strokeStyle = '#2b3958';
+        context.beginPath();
+        context.moveTo(node.x, node.y + 61);
+        context.lineTo(node.x + width, node.y + 61);
+        context.stroke();
+
+        context.fillStyle = accent;
+        context.font = '800 9px system-ui, sans-serif';
+        context.fillText(CATEGORY_LABELS[category].toUpperCase(), node.x + 16, node.y + 23);
+        context.fillStyle = '#f4f7ff';
+        context.font = '700 14px system-ui, sans-serif';
+        const title = node.title();
+        context.fillText(title.length > 31 ? `${title.slice(0, 30)}…` : title, node.x + 16, node.y + 45);
+
+        const rows = node.exportRows();
+        const available = Math.max(1, Math.floor((height - 76) / 28));
+        rows.slice(0, available).forEach((row, index) => {
+            const y = node.y + 84 + index * 28;
+            context.fillStyle = '#aebbd5';
+            context.font = '600 10px system-ui, sans-serif';
+            const label = row.label.length > 21 ? `${row.label.slice(0, 20)}…` : row.label;
+            context.fillText(label, node.x + 16, y);
+            context.fillStyle = '#dbe4ff';
+            context.font = '700 10px ui-monospace, monospace';
+            const value = String(row.value);
+            context.textAlign = 'right';
+            context.fillText(value.length > 12 ? `${value.slice(0, 11)}…` : value, node.x + width - 16, y);
+            context.textAlign = 'left';
+        });
+
+        const elementRect = node.element.getBoundingClientRect();
+        const ports = [...node.element.querySelectorAll('.node-port')];
+        ports.forEach((port, index) => {
+            const rect = port.getBoundingClientRect();
+            let px = port.classList.contains('port-in') ? node.x : node.x + width;
+            let py = node.y + 86 + index * 30;
+            if (rect.width && elementRect.width) {
+                px = node.x + (rect.left + rect.width / 2 - elementRect.left) / this.scale;
+                py = node.y + (rect.top + rect.height / 2 - elementRect.top) / this.scale;
+            }
+            context.beginPath();
+            context.arc(px, py, 6, 0, Math.PI * 2);
+            context.fillStyle = port.classList.contains('port-in') ? '#45d8a4' : '#ffb25f';
+            context.fill();
+            context.strokeStyle = '#142039';
+            context.lineWidth = 2;
+            context.stroke();
+        });
     }
-    startGroupResize(event, group, direction) {
-        if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); this.selectGroup(group); const initial = { x: group.x, y: group.y, width: group.width, height: group.height }, start = { x: event.clientX, y: event.clientY }; let changed = false;
-        const move = current => { const dx = (current.clientX - start.x) / this.scale, dy = (current.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; if (direction.includes('e')) group.width = Math.max(180, initial.width + dx); if (direction.includes('s')) group.height = Math.max(130, initial.height + dy); if (direction.includes('w')) { group.x = Math.min(initial.x + dx, initial.x + initial.width - 180); group.width = initial.width - (group.x - initial.x); } if (direction.includes('n')) { group.y = Math.min(initial.y + dy, initial.y + initial.height - 130); group.height = initial.height - (group.y - initial.y); } this.renderGroups(); };
-        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) this.commitHistory(); };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+
+    triggerImageDownload(blobOrUrl) {
+        const url = typeof blobOrUrl === 'string' ? blobOrUrl : URL.createObjectURL(blobOrUrl);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'node-calculator-fluxo.png';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        if (typeof blobOrUrl !== 'string') setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.showToast('Fluxo exportado como imagem PNG.');
     }
-    renderGroups() {
-        const layer = document.getElementById('groups-layer'); layer.innerHTML = ''; this.cleanupGroups();
-        this.groups.forEach((group, index) => { group.name ||= `Grupo ${index + 1}`; this.ensureGroupBounds(group); const box = document.createElement('div'); box.className = 'group-box'; box.dataset.groupId = group.id; Object.assign(box.style, { left: `${group.x}px`, top: `${group.y}px`, width: `${group.width}px`, height: `${group.height}px` }); box.addEventListener('mousedown', event => this.startGroupDrag(event, group)); const title = document.createElement('input'); title.className = 'group-title'; title.type = 'text'; title.value = group.name; title.maxLength = 40; title.setAttribute('aria-label', 'Nome do grupo'); title.title = 'Clique para renomear'; title.addEventListener('mousedown', event => { event.stopPropagation(); this.selectGroup(group); }); title.addEventListener('change', event => { group.name = event.target.value.trim() || `Grupo ${index + 1}`; event.target.value = group.name; this.commitHistory(); }); box.appendChild(title); ['nw', 'ne', 'sw', 'se'].forEach(direction => { const handle = document.createElement('span'); handle.className = 'group-resize-handle'; handle.dataset.direction = direction; handle.addEventListener('mousedown', event => this.startGroupResize(event, group, direction)); box.appendChild(handle); }); layer.appendChild(box); }); this.updateSelectionUI();
+
+    exportFlowImage() {
+        if (!this.nodes.size) {
+            this.showToast('Adicione pelo menos um nó antes de exportar.');
+            return;
+        }
+        this.calculateGraph();
+        const nodeBounds = [...this.nodes.values()].map(node => ({
+            node,
+            width: node.element.offsetWidth || 260,
+            height: node.element.offsetHeight || Math.max(150, 78 + node.exportRows().length * 50)
+        }));
+        const routePoints = this.connections.flatMap(connection => this.connectionPoints(connection) || connection.waypoints || []);
+        const xs = nodeBounds.flatMap(item => [item.node.x, item.node.x + item.width]).concat(routePoints.map(point => point.x));
+        const ys = nodeBounds.flatMap(item => [item.node.y, item.node.y + item.height]).concat(routePoints.map(point => point.y));
+        const padding = 60;
+        const minX = Math.min(...xs) - padding;
+        const minY = Math.min(...ys) - padding;
+        const maxX = Math.max(...xs) + padding;
+        const maxY = Math.max(...ys) + padding;
+        const width = Math.max(1, maxX - minX);
+        const height = Math.max(1, maxY - minY);
+        const exportScale = Math.min(2, 4096 / width, 4096 / height);
+
+        const imageCanvas = document.createElement('canvas');
+        imageCanvas.width = Math.max(1, Math.ceil(width * exportScale));
+        imageCanvas.height = Math.max(1, Math.ceil(height * exportScale));
+        const context = imageCanvas.getContext('2d');
+        if (!context) {
+            this.showToast('Não foi possível criar a imagem neste navegador.');
+            return;
+        }
+
+        context.fillStyle = '#0b1120';
+        context.fillRect(0, 0, imageCanvas.width, imageCanvas.height);
+        context.scale(exportScale, exportScale);
+        context.translate(-minX, -minY);
+
+        const gridStep = Math.max(24, Math.ceil(Math.sqrt(width * height / 30000) / 24) * 24);
+        context.fillStyle = 'rgba(139, 158, 202, .24)';
+        for (let x = Math.floor(minX / gridStep) * gridStep; x <= maxX; x += gridStep) {
+            for (let y = Math.floor(minY / gridStep) * gridStep; y <= maxY; y += gridStep) {
+                context.beginPath();
+                context.arc(x, y, 1.1, 0, Math.PI * 2);
+                context.fill();
+            }
+        }
+
+        context.strokeStyle = '#7489bc';
+        context.lineWidth = 3;
+        context.lineCap = 'round';
+        this.connections.forEach(connection => {
+            const points = this.connectionPoints(connection);
+            if (points) this.drawExportConnection(context, points);
+        });
+        this.connections.forEach(connection => connection.waypoints.forEach(point => {
+            context.beginPath();
+            context.arc(point.x, point.y, 6, 0, Math.PI * 2);
+            context.fillStyle = '#111b31';
+            context.fill();
+            context.strokeStyle = '#9aacff';
+            context.lineWidth = 2;
+            context.stroke();
+        }));
+
+        nodeBounds.forEach(item => this.drawExportNode(context, item.node, item.width, item.height));
+        this.showToast('Gerando a imagem do fluxo…');
+        if (typeof imageCanvas.toBlob === 'function') {
+            imageCanvas.toBlob(blob => {
+                if (blob) this.triggerImageDownload(blob);
+                else this.showToast('Não foi possível finalizar a imagem.');
+            }, 'image/png');
+        } else {
+            this.triggerImageDownload(imageCanvas.toDataURL('image/png'));
+        }
     }
-    snapshot() { return { flowTitle: document.getElementById('flowTitle').value.trim() || 'Meu fluxo', nodes: [...this.nodes.values()].map(node => ({ id: node.id, ...node.serialize() })), connections: this.connections.map(connection => { this.normalizeConnection(connection); return { ...connection, waypoints: connection.waypoints.map(point => ({ ...point })) }; }), groups: [...this.groups.values()].map(group => ({ id: group.id, name: group.name, x: group.x, y: group.y, width: group.width, height: group.height, nodeIds: [...group.nodeIds] })) }; }
-    commitHistory() { if (this.isRestoring) return; const state = JSON.stringify(this.snapshot()); if (this.history[this.historyIndex] === state) return; this.history = this.history.slice(0, this.historyIndex + 1); this.history.push(state); if (this.history.length > 60) this.history.shift(); this.historyIndex = this.history.length - 1; this.updateHistoryButtons(); }
-    restore(state) { this.isRestoring = true; this.nodes.forEach(node => node.element.remove()); this.nodes.clear(); this.connections = []; this.groups.clear(); this.clearSelection(); const data = JSON.parse(state); document.getElementById('flowTitle').value = data.flowTitle || 'Meu fluxo'; data.nodes.forEach(node => this.createNode(node.type, node.x, node.y, { id: node.id, state: node.state, silent: true })); this.connections = (data.connections || []).map(connection => this.normalizeConnection({ ...connection, waypoints: (connection.waypoints || []).map(point => ({ ...point })) })); (data.groups || []).forEach((group, index) => { const restored = { ...group, name: group.name || `Grupo ${index + 1}` }; this.ensureGroupBounds(restored); this.groups.set(restored.id, restored); }); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.isRestoring = false; this.updateHistoryButtons(); }
-    undo() { if (this.historyIndex <= 0) return; this.historyIndex--; this.restore(this.history[this.historyIndex]); }
-    redo() { if (this.historyIndex >= this.history.length - 1) return; this.historyIndex++; this.restore(this.history[this.historyIndex]); }
-    updateHistoryButtons() { document.getElementById('btn-undo').disabled = this.historyIndex <= 0; document.getElementById('btn-redo').disabled = this.historyIndex >= this.history.length - 1; }
-    showToast(message) { const toast = document.getElementById('toast'); toast.textContent = message; toast.classList.add('visible'); clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => toast.classList.remove('visible'), 2400); }
+
+    snapshot() {
+        return {
+            nodes: [...this.nodes.values()].map(node => ({ id: node.id, ...node.serialize() })),
+            connections: this.connections.map(connection => {
+                this.normalizeConnection(connection);
+                return { ...connection, waypoints: connection.waypoints.map(point => ({ ...point })) };
+            })
+        };
+    }
+
+    commitHistory() {
+        if (this.isRestoring) return;
+        const state = JSON.stringify(this.snapshot());
+        if (this.history[this.historyIndex] === state) return;
+        this.history = this.history.slice(0, this.historyIndex + 1);
+        this.history.push(state);
+        if (this.history.length > 60) this.history.shift();
+        this.historyIndex = this.history.length - 1;
+        this.updateHistoryButtons();
+    }
+
+    restore(state) {
+        this.isRestoring = true;
+        try {
+            this.nodes.forEach(node => node.element.remove());
+            this.nodes.clear();
+            this.connections = [];
+            this.clearSelection();
+            const data = JSON.parse(state);
+            (data.nodes || []).forEach(node => this.createNode(node.type, node.x, node.y, { id: node.id, state: node.state, silent: true }));
+            this.connections = (data.connections || []).map(connection => this.normalizeConnection({
+                ...connection,
+                waypoints: (connection.waypoints || []).map(point => ({ ...point }))
+            }));
+            this.drawLines();
+            this.calculateGraph();
+        } finally {
+            this.isRestoring = false;
+            this.updateSelectionUI();
+            this.updateHistoryButtons();
+        }
+    }
+
+    undo() {
+        if (this.historyIndex <= 0) return;
+        this.historyIndex -= 1;
+        this.restore(this.history[this.historyIndex]);
+    }
+
+    redo() {
+        if (this.historyIndex >= this.history.length - 1) return;
+        this.historyIndex += 1;
+        this.restore(this.history[this.historyIndex]);
+    }
+
+    updateHistoryButtons() {
+        document.getElementById('btn-undo').disabled = this.historyIndex <= 0;
+        document.getElementById('btn-redo').disabled = this.historyIndex >= this.history.length - 1;
+    }
+
+    showToast(message) {
+        const toast = document.getElementById('toast');
+        toast.textContent = message;
+        toast.classList.add('visible');
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => toast.classList.remove('visible'), 2500);
+    }
 }
 
 window.app = new CanvasEngine();
