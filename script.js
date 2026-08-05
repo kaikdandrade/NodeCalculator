@@ -35,14 +35,19 @@ const escapeAttribute = value => String(value ?? '')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
-const inputPort = (id, port, label) => `
-    <div class="node-row port-row port-row-in">
-        <span class="node-port port-in" data-node="${id}" data-port="${port}" title="Entrada: ${label}"></span>
-        <div class="port-info">
-            <span class="port-label">${label}</span>
-            <span class="port-preview preview-in" id="prev_${port}_${id}">—</span>
-        </div>
-    </div>`;
+const inputPort = (id, port, label, acceptType = '') => {
+    const restriction = acceptType === 'pi' ? '<small class="port-restriction">Nó PI</small>' : '';
+    const acceptAttribute = acceptType ? ` data-accept-type="${escapeAttribute(acceptType)}"` : '';
+    const title = acceptType === 'pi' ? `Entrada: ${label} — aceita somente o nó Constante PI` : `Entrada: ${label}`;
+    return `
+        <div class="node-row port-row port-row-in${acceptType ? ' port-row-restricted' : ''}">
+            <span class="node-port port-in" data-node="${id}" data-port="${port}"${acceptAttribute} title="${title}"></span>
+            <div class="port-info">
+                <span class="port-label">${label}${restriction}</span>
+                <span class="port-preview preview-in" id="prev_${port}_${id}">—</span>
+            </div>
+        </div>`;
+};
 
 const outputPort = (id, port, label = 'Saída') => `
     <div class="node-row port-row port-row-out">
@@ -305,9 +310,7 @@ class MathNode extends NodeComponent {
             maximum: { title: 'Máximo', inputs: ['Valor A', 'Valor B'], output: 'Maior valor', calculate: (a, b) => Math.max(a, b) },
             rectangleArea: { title: 'Área do retângulo', inputs: ['Largura', 'Altura'], output: 'Área', calculate: (a, b) => Math.abs(a * b) },
             triangleArea: { title: 'Área do triângulo', inputs: ['Base', 'Altura'], output: 'Área', calculate: (a, b) => Math.abs(a * b) / 2 },
-            hypotenuse: { title: 'Hipotenusa', inputs: ['Cateto A', 'Cateto B'], output: 'Hipotenusa', calculate: (a, b) => Math.hypot(a, b) },
-            cylinderVolume: { title: 'Volume do cilindro', inputs: ['Raio', 'Altura'], output: 'Volume', calculate: (r, h) => Math.PI * Math.abs(r) ** 2 * Math.abs(h) },
-            coneVolume: { title: 'Volume do cone', inputs: ['Raio', 'Altura'], output: 'Volume', calculate: (r, h) => Math.PI * Math.abs(r) ** 2 * Math.abs(h) / 3 }
+            hypotenuse: { title: 'Hipotenusa', inputs: ['Cateto A', 'Cateto B'], output: 'Hipotenusa', calculate: (a, b) => Math.hypot(a, b) }
         }[type];
         if (!this.operation) throw new Error(`Tipo de nó desconhecido: ${type}`);
     }
@@ -338,11 +341,8 @@ class UnaryMathNode extends NodeComponent {
             sine: { title: 'Seno', input: 'Ângulo (graus)', output: 'Seno', calculate: value => Math.sin(degrees(value)) },
             cosine: { title: 'Cosseno', input: 'Ângulo (graus)', output: 'Cosseno', calculate: value => Math.cos(degrees(value)) },
             tangent: { title: 'Tangente', input: 'Ângulo (graus)', output: 'Tangente', calculate: value => Math.tan(degrees(value)) },
-            circleArea: { title: 'Área do círculo', input: 'Raio', output: 'Área', calculate: value => Math.PI * Math.abs(value) ** 2 },
-            circleCircumference: { title: 'Circunferência', input: 'Raio', output: 'Comprimento', calculate: value => 2 * Math.PI * Math.abs(value) },
             squareArea: { title: 'Área do quadrado', input: 'Lado', output: 'Área', calculate: value => Math.abs(value) ** 2 },
-            cubeVolume: { title: 'Volume do cubo', input: 'Aresta', output: 'Volume', calculate: value => Math.abs(value) ** 3 },
-            sphereVolume: { title: 'Volume da esfera', input: 'Raio', output: 'Volume', calculate: value => 4 * Math.PI * Math.abs(value) ** 3 / 3 }
+            cubeVolume: { title: 'Volume do cubo', input: 'Aresta', output: 'Volume', calculate: value => Math.abs(value) ** 3 }
         }[type];
         if (!this.operation) throw new Error(`Tipo de nó unário desconhecido: ${type}`);
     }
@@ -351,6 +351,60 @@ class UnaryMathNode extends NodeComponent {
     renderContent() { return inputPort(this.id, 'in', this.operation.input) + outputPort(this.id, 'out', this.operation.output); }
     evaluate() {
         const value = this.operation.calculate(this.input('in'));
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
+}
+
+class PiGeometryNode extends NodeComponent {
+    constructor(id, type, x, y, engine) {
+        super(id, type, x, y, engine);
+        const piInput = { port: 'pi', label: 'π', acceptType: 'pi' };
+        this.operation = {
+            circleArea: {
+                title: 'Área do círculo',
+                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
+                output: 'Área',
+                calculate: (radius, pi) => pi * Math.abs(radius) ** 2
+            },
+            circleCircumference: {
+                title: 'Circunferência',
+                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
+                output: 'Comprimento',
+                calculate: (radius, pi) => 2 * pi * Math.abs(radius)
+            },
+            sphereVolume: {
+                title: 'Volume da esfera',
+                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
+                output: 'Volume',
+                calculate: (radius, pi) => 4 * pi * Math.abs(radius) ** 3 / 3
+            },
+            cylinderVolume: {
+                title: 'Volume do cilindro',
+                inputs: [{ port: 'radius', label: 'Raio' }, { port: 'height', label: 'Altura' }, piInput],
+                output: 'Volume',
+                calculate: (radius, height, pi) => pi * Math.abs(radius) ** 2 * Math.abs(height)
+            },
+            coneVolume: {
+                title: 'Volume do cone',
+                inputs: [{ port: 'radius', label: 'Raio' }, { port: 'height', label: 'Altura' }, piInput],
+                output: 'Volume',
+                calculate: (radius, height, pi) => pi * Math.abs(radius) ** 2 * Math.abs(height) / 3
+            }
+        }[type];
+        if (!this.operation) throw new Error(`Tipo de geometria com PI desconhecido: ${type}`);
+    }
+
+    title() { return this.operation.title; }
+    renderContent() {
+        const inputs = this.operation.inputs
+            .map(input => inputPort(this.id, input.port, input.label, input.acceptType))
+            .join('');
+        return inputs + outputPort(this.id, 'out', this.operation.output);
+    }
+    evaluate() {
+        const values = this.operation.inputs.map(input => this.input(input.port));
+        const value = this.operation.calculate(...values);
         this.updatePreviews({ out: value });
         return { out: value };
     }
@@ -663,10 +717,12 @@ class CanvasEngine {
         };
         const unaryTypes = new Set([
             'absolute', 'round', 'floor', 'ceil', 'sqrt', 'sine', 'cosine', 'tangent',
-            'circleArea', 'circleCircumference', 'squareArea', 'cubeVolume', 'sphereVolume'
+            'squareArea', 'cubeVolume'
         ]);
+        const piGeometryTypes = new Set(['circleArea', 'circleCircumference', 'sphereVolume', 'cylinderVolume', 'coneVolume']);
         const Klass = constructors[type];
         if (Klass) return new Klass(id, x, y, this);
+        if (piGeometryTypes.has(type)) return new PiGeometryNode(id, type, x, y, this);
         if (unaryTypes.has(type)) return new UnaryMathNode(id, type, x, y, this);
         return new MathNode(id, type, x, y, this);
     }
@@ -939,6 +995,11 @@ class CanvasEngine {
                 this.showToast('Um nó não pode ser conectado a ele mesmo.');
                 return;
             }
+            const acceptedType = target.dataset.acceptType;
+            if (acceptedType && !this.sourceHasTypeProvenance(connection.fromNode, acceptedType)) {
+                this.showToast('A entrada π aceita somente o nó Constante PI ou uma bifurcação alimentada por ele.');
+                return;
+            }
             const remaining = this.connections.filter(item => !(
                 (item.toNode === connection.toNode && item.toPort === connection.toPort)
                 || (item.fromNode === connection.fromNode && item.fromPort === connection.fromPort)
@@ -954,6 +1015,17 @@ class CanvasEngine {
         };
         document.addEventListener('mousemove', move);
         document.addEventListener('mouseup', up);
+    }
+
+    sourceHasTypeProvenance(nodeId, acceptedType, seen = new Set()) {
+        if (seen.has(nodeId)) return false;
+        seen.add(nodeId);
+        const node = this.nodes.get(nodeId);
+        if (!node) return false;
+        if (node.type === acceptedType) return true;
+        if (node.type !== 'bifurcation') return false;
+        const incoming = this.connections.find(connection => connection.toNode === nodeId && connection.toPort === 'in');
+        return incoming ? this.sourceHasTypeProvenance(incoming.fromNode, acceptedType, seen) : false;
     }
 
     wouldCreateCycle(candidate, connections = this.connections) {
@@ -1279,7 +1351,9 @@ class CanvasEngine {
             }
             context.beginPath();
             context.arc(px, py, 6, 0, Math.PI * 2);
-            context.fillStyle = port.classList.contains('port-in') ? '#45d8a4' : '#ffb25f';
+            context.fillStyle = port.dataset.acceptType === 'pi'
+                ? '#a68bff'
+                : port.classList.contains('port-in') ? '#45d8a4' : '#ffb25f';
             context.fill();
             context.strokeStyle = '#142039';
             context.lineWidth = 2;

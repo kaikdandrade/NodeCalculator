@@ -346,9 +346,23 @@ button:disabled { opacity: .36; cursor: not-allowed; filter: saturate(.45); }
 .port-info { min-width: 0; width: 100%; display: flex; align-items: center; gap: 7px; }
 .port-row-in .port-info { justify-content: flex-start; text-align: left; }
 .port-row-out .port-info { justify-content: flex-end; text-align: right; }
-.port-label { min-width: 0; color: #c8d2e7; font-size: 11px; font-weight: 600; line-height: 1.2; }
+.port-label { min-width: 0; display: flex; align-items: center; gap: 4px; color: #c8d2e7; font-size: 11px; font-weight: 600; line-height: 1.2; }
 .port-row-in .port-label { margin-right: auto; }
 .port-row-out .port-label { margin-left: auto; }
+.port-restriction {
+    padding: 2px 4px;
+    color: #cabdff;
+    background: rgba(166, 139, 255, .1);
+    border: 1px solid rgba(166, 139, 255, .3);
+    border-radius: 5px;
+    font-size: 6px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.port-row-restricted .port-in { background: #a68bff; box-shadow: 0 0 0 3px rgba(166, 139, 255, .1); }
 .node-port {
     position: absolute;
     z-index: 20;
