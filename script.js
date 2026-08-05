@@ -5,7 +5,7 @@ const FLOW_TYPES = new Set(['result', 'bifurcation']);
 const GEOMETRY_TYPES = new Set([
     'circleArea', 'circleCircumference', 'squareArea', 'rectangleArea',
     'triangleArea', 'hypotenuse', 'distance2d', 'cubeVolume',
-    'sphereVolume', 'cylinderVolume', 'coneVolume'
+    'sphereVolume', 'cylinderVolume', 'coneVolume', 'volume'
 ]);
 
 const CATEGORY_LABELS = {
@@ -36,14 +36,12 @@ const escapeAttribute = value => String(value ?? '')
     .replaceAll('>', '&gt;');
 
 const inputPort = (id, port, label, acceptType = '') => {
-    const restriction = acceptType === 'pi' ? '<small class="port-restriction">Nó PI</small>' : '';
     const acceptAttribute = acceptType ? ` data-accept-type="${escapeAttribute(acceptType)}"` : '';
-    const title = acceptType === 'pi' ? `Entrada: ${label} — aceita somente o nó Constante PI` : `Entrada: ${label}`;
     return `
         <div class="node-row port-row port-row-in${acceptType ? ' port-row-restricted' : ''}">
-            <span class="node-port port-in" data-node="${id}" data-port="${port}"${acceptAttribute} title="${title}"></span>
+            <span class="node-port port-in" data-node="${id}" data-port="${port}"${acceptAttribute} title="Entrada: ${label}"></span>
             <div class="port-info">
-                <span class="port-label">${label}${restriction}</span>
+                <span class="port-label">${label}</span>
                 <span class="port-preview preview-in" id="prev_${port}_${id}">—</span>
             </div>
         </div>`;
@@ -56,6 +54,18 @@ const outputPort = (id, port, label = 'Saída') => `
             <span class="port-label">${label}</span>
         </div>
         <span class="node-port port-out" data-node="${id}" data-port="${port}" title="Saída: ${label}"></span>
+    </div>`;
+
+const selectRow = (className, label, value, options) => `
+    <div class="node-config-row">
+        <label class="node-select-field">
+            <span>${escapeAttribute(label)}</span>
+            <span class="select-control">
+                <select class="node-select ${className}" aria-label="${escapeAttribute(label)}">
+                    ${options.map(option => `<option value="${escapeAttribute(option.value)}"${option.value === value ? ' selected' : ''}>${escapeAttribute(option.label)}</option>`).join('')}
+                </select>
+            </span>
+        </label>
     </div>`;
 
 class NodeComponent {
@@ -92,7 +102,7 @@ class NodeComponent {
         this.element.querySelector('.node-header').addEventListener('mousedown', event => this.engine.startNodeDrag(event, this));
         this.element.addEventListener('mousedown', event => {
             if (event.button !== 0) return;
-            if (!event.target.closest('.node-port, input, button, .node-header')) this.engine.selectNode(this, event.shiftKey);
+            if (!event.target.closest('.node-port, input, select, button, .node-header')) this.engine.selectNode(this, event.shiftKey);
         });
         this.bindContentEvents();
         return this.element;
@@ -122,6 +132,11 @@ class NodeComponent {
 
     exportRows() {
         const rows = [];
+        const select = this.element.querySelector('.node-select');
+        if (select) {
+            const label = select.closest('.node-select-field')?.querySelector(':scope > span:first-child')?.textContent?.trim() || 'Opção';
+            rows.push({ label, value: select.selectedOptions[0]?.textContent?.trim() || select.value });
+        }
         this.element.querySelectorAll('.node-row').forEach(row => {
             const label = row.querySelector('.port-label, .number-field > span')?.textContent?.trim() || (row.classList.contains('result-row') ? 'Resultado' : 'Valor');
             const input = row.querySelector('input');
@@ -288,6 +303,48 @@ class EulerNode extends NodeComponent {
     evaluate() { this.updatePreviews({ out: Math.E }); return { out: Math.E }; }
 }
 
+class OperationNode extends NodeComponent {
+    constructor(id, x, y, engine) {
+        super(id, 'operation', x, y, engine);
+        this.operationType = 'add';
+        this.operations = {
+            add: { label: 'Soma', calculate: (a, b) => a + b },
+            subtract: { label: 'Subtração', calculate: (a, b) => a - b },
+            multiply: { label: 'Multiplicação', calculate: (a, b) => a * b },
+            divide: { label: 'Divisão', calculate: (a, b) => b === 0 ? NaN : a / b }
+        };
+    }
+
+    title() { return 'Operação'; }
+    operationOptions() { return Object.entries(this.operations).map(([value, operation]) => ({ value, label: operation.label })); }
+    renderContent() {
+        return selectRow('operation-select', 'Tipo de operação', this.operationType, this.operationOptions())
+            + inputPort(this.id, 'in1', 'Valor A')
+            + inputPort(this.id, 'in2', 'Valor B')
+            + outputPort(this.id, 'out', 'Resultado');
+    }
+    bindContentEvents() {
+        this.element.querySelector('.operation-select')?.addEventListener('change', event => {
+            if (!this.operations[event.target.value]) return;
+            this.operationType = event.target.value;
+            this.engine.calculateGraph();
+            this.engine.commitHistory();
+        });
+    }
+    evaluate() {
+        const operation = this.operations[this.operationType] || this.operations.add;
+        const value = operation.calculate(this.input('in1'), this.input('in2'));
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
+    exportState() { return { operationType: this.operationType }; }
+    importState(state = {}) {
+        this.operationType = this.operations[state.operationType] ? state.operationType : 'add';
+        const select = this.element.querySelector('.operation-select');
+        if (select) select.value = this.operationType;
+    }
+}
+
 class MathNode extends NodeComponent {
     constructor(id, type, x, y, engine) {
         super(id, type, x, y, engine);
@@ -407,6 +464,84 @@ class PiGeometryNode extends NodeComponent {
         const value = this.operation.calculate(...values);
         this.updatePreviews({ out: value });
         return { out: value };
+    }
+}
+
+class VolumeNode extends NodeComponent {
+    constructor(id, x, y, engine) {
+        super(id, 'volume', x, y, engine);
+        this.shape = 'sphere';
+        const piInput = { port: 'pi', label: 'π', acceptType: 'pi' };
+        this.shapes = {
+            sphere: {
+                label: 'Esfera',
+                inputs: [{ port: 'radius', label: 'Raio' }, piInput],
+                calculate: (radius, pi) => 4 * pi * Math.abs(radius) ** 3 / 3
+            },
+            cube: {
+                label: 'Cubo',
+                inputs: [{ port: 'edge', label: 'Aresta' }],
+                calculate: edge => Math.abs(edge) ** 3
+            },
+            trapezoidalPrism: {
+                label: 'Prisma trapezoidal',
+                inputs: [
+                    { port: 'largeBase', label: 'Base maior' },
+                    { port: 'smallBase', label: 'Base menor' },
+                    { port: 'trapezoidHeight', label: 'Altura do trapézio' },
+                    { port: 'length', label: 'Comprimento' }
+                ],
+                calculate: (largeBase, smallBase, trapezoidHeight, length) => (Math.abs(largeBase) + Math.abs(smallBase)) * Math.abs(trapezoidHeight) * Math.abs(length) / 2
+            },
+            cylinder: {
+                label: 'Cilindro',
+                inputs: [{ port: 'radius', label: 'Raio' }, { port: 'height', label: 'Altura' }, piInput],
+                calculate: (radius, height, pi) => pi * Math.abs(radius) ** 2 * Math.abs(height)
+            },
+            cone: {
+                label: 'Cone',
+                inputs: [{ port: 'radius', label: 'Raio' }, { port: 'height', label: 'Altura' }, piInput],
+                calculate: (radius, height, pi) => pi * Math.abs(radius) ** 2 * Math.abs(height) / 3
+            }
+        };
+    }
+
+    title() { return 'Volume'; }
+    shapeOptions() { return Object.entries(this.shapes).map(([value, shape]) => ({ value, label: shape.label })); }
+    currentShape() { return this.shapes[this.shape] || this.shapes.sphere; }
+    renderContent() {
+        const shape = this.currentShape();
+        const inputs = shape.inputs.map(input => inputPort(this.id, input.port, input.label, input.acceptType)).join('');
+        return selectRow('volume-select', 'Sólido', this.shape, this.shapeOptions())
+            + inputs
+            + outputPort(this.id, 'out', 'Volume');
+    }
+    bindContentEvents() {
+        this.element.querySelector('.volume-select')?.addEventListener('change', event => this.changeShape(event.target.value));
+    }
+    changeShape(nextShape, silent = false) {
+        if (!this.shapes[nextShape] || nextShape === this.shape) return;
+        this.shape = nextShape;
+        const allowedPorts = new Set(this.currentShape().inputs.map(input => input.port));
+        this.engine.connections = this.engine.connections.filter(connection => connection.toNode !== this.id || allowedPorts.has(connection.toPort));
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
+        this.engine.drawLines();
+        this.engine.calculateGraph();
+        if (!silent) this.engine.commitHistory();
+    }
+    evaluate() {
+        const shape = this.currentShape();
+        const values = shape.inputs.map(input => this.input(input.port));
+        const value = shape.calculate(...values);
+        this.updatePreviews({ out: value });
+        return { out: value };
+    }
+    exportState() { return { shape: this.shape }; }
+    importState(state = {}) {
+        this.shape = this.shapes[state.shape] ? state.shape : 'sphere';
+        this.element.querySelector('.node-content').innerHTML = this.renderContent();
+        this.bindContentEvents();
     }
 }
 
@@ -711,6 +846,8 @@ class CanvasEngine {
             decimal: DecimalNode,
             pi: PiNode,
             euler: EulerNode,
+            operation: OperationNode,
+            volume: VolumeNode,
             result: ResultNode,
             bifurcation: BifurcationNode,
             distance2d: DistanceNode
@@ -997,7 +1134,8 @@ class CanvasEngine {
             }
             const acceptedType = target.dataset.acceptType;
             if (acceptedType && !this.sourceHasTypeProvenance(connection.fromNode, acceptedType)) {
-                this.showToast('A entrada π aceita somente o nó Constante PI ou uma bifurcação alimentada por ele.');
+                const symbol = acceptedType === 'pi' ? 'π' : acceptedType === 'euler' ? 'e' : 'da constante';
+                this.showToast(`A entrada ${symbol} aceita apenas essa constante ou uma bifurcação alimentada por ela.`);
                 return;
             }
             const remaining = this.connections.filter(item => !(
