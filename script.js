@@ -38,14 +38,14 @@ class NodeComponent {
     serialize() { return { type: this.type, x: this.x, y: this.y, state: this.exportState() }; }
 }
 
-const inputPort = (id, port, label) => `<div class="node-row"><span class="node-port port-in" data-node="${id}" data-port="${port}"></span><span class="port-preview preview-in" id="prev_${port}_${id}">—</span><div class="row-center">${label}</div></div>`;
-const outputPort = (id, port, label = '') => `<div class="node-row"><div class="row-center">${label}</div><span class="port-preview preview-out" id="prev_${port}_${id}">—</span><span class="node-port port-out" data-node="${id}" data-port="${port}"></span></div>`;
+const inputPort = (id, port, label) => `<div class="node-row port-row port-row-in"><span class="node-port port-in" data-node="${id}" data-port="${port}" title="Entrada: ${label}"></span><div class="port-info"><span class="port-label">${label}</span><span class="port-preview preview-in" id="prev_${port}_${id}">—</span></div></div>`;
+const outputPort = (id, port, label = '') => `<div class="node-row port-row port-row-out"><div class="port-info"><span class="port-preview preview-out" id="prev_${port}_${id}">—</span><span class="port-label">${label}</span></div><span class="node-port port-out" data-node="${id}" data-port="${port}" title="Saída: ${label}"></span></div>`;
 
 class NumberNode extends NodeComponent {
     constructor(id, x, y, engine, type = 'number') { super(id, type, x, y, engine); this.outputCount = 1; this.values = ['0']; }
     title() { return this.type === 'decimal' ? 'Número decimal' : 'Número'; }
     renderContent() {
-        const rows = Array.from({ length: this.outputCount }, (_, index) => { const port = `out${index + 1}`, value = this.values[index] ?? '0'; return `<div class="node-row"><div class="row-center"><input class="node-number-input" type="text" inputmode="${this.type === 'decimal' ? 'decimal' : 'numeric'}" value="${value}" data-index="${index}" aria-label="Valor ${index + 1}" autocomplete="off" spellcheck="false"></div><span class="port-preview preview-out" id="prev_${port}_${this.id}">0</span><span class="node-port port-out" data-node="${this.id}" data-port="${port}"></span></div>`; }).join('');
+        const rows = Array.from({ length: this.outputCount }, (_, index) => { const port = `out${index + 1}`, value = this.values[index] ?? '0'; return `<div class="node-row number-row"><label class="number-field"><span>Valor ${index + 1}</span><input class="node-number-input" type="text" inputmode="${this.type === 'decimal' ? 'decimal' : 'numeric'}" value="${value}" data-index="${index}" aria-label="Valor ${index + 1}" autocomplete="off" spellcheck="false"></label><span class="port-preview preview-out" id="prev_${port}_${this.id}">0</span><span class="node-port port-out" data-node="${this.id}" data-port="${port}" title="Saída ${index + 1}"></span></div>`; }).join('');
         return `${rows}<div class="node-footer"><small>Valores gerados</small><div class="node-stepper"><button type="button" data-action="remove" aria-label="Remover valor">−</button><output>${this.outputCount}</output><button type="button" data-action="add" aria-label="Adicionar valor">+</button></div></div>`;
     }
     bindContentEvents() {
@@ -110,7 +110,7 @@ class ResultNode extends NodeComponent {
     constructor(id, x, y, engine) { super(id, 'result', x, y, engine); }
     title() { return 'Resultado'; }
     renderContent() {
-        return `<div class="node-row"><span class="node-port port-in" data-node="${this.id}" data-port="in"></span><span class="port-preview preview-in" id="prev_in_${this.id}">—</span><div class="row-center"><strong class="res-display">0</strong></div><span class="port-preview preview-out" id="prev_out_${this.id}">—</span><span class="node-port port-out" data-node="${this.id}" data-port="out"></span></div>`;
+        return `<div class="node-row result-row"><span class="node-port port-in" data-node="${this.id}" data-port="in" title="Entrada do resultado"></span><span class="port-preview preview-in" id="prev_in_${this.id}">—</span><strong class="res-display">0</strong><span class="port-preview preview-out" id="prev_out_${this.id}">—</span><span class="node-port port-out" data-node="${this.id}" data-port="out" title="Saída do resultado"></span></div>`;
     }
     evaluate() { const value = this.input('in'); this.element.querySelector('.res-display').textContent = this.format(value); this.updatePreviews({ out: value }); return { out: value }; }
 }
@@ -118,13 +118,13 @@ class ResultNode extends NodeComponent {
 class BifurcationNode extends NodeComponent {
     constructor(id, x, y, engine) { super(id, 'bifurcation', x, y, engine); this.outputCount = 2; }
     title() { return 'Bifurcação'; }
-    renderContent() { const outputs = Array.from({ length: this.outputCount }, (_, index) => outputPort(this.id, `out${index + 1}`, `Ramo ${index + 1}`)).join(''); return `${inputPort(this.id, 'in', 'Entrada')}${outputs}<div class="node-footer"><small>Quantidade de ramos</small><div class="node-stepper"><button type="button" data-action="remove" aria-label="Remover ramo">−</button><output>${this.outputCount}</output><button type="button" data-action="add" aria-label="Adicionar ramo">+</button></div></div>`; }
+    renderContent() { const outputs = Array.from({ length: this.outputCount }, (_, index) => outputPort(this.id, `out${index + 1}`, `Saída ${String.fromCharCode(65 + index)}`)).join(''); return `${inputPort(this.id, 'in', 'Entrada principal')}${outputs}<div class="node-footer"><small>Saídas disponíveis</small><div class="node-stepper"><button type="button" data-action="remove" aria-label="Remover saída">−</button><output>${this.outputCount}</output><button type="button" data-action="add" aria-label="Adicionar saída">+</button></div></div>`; }
     bindContentEvents() { this.element.querySelector('[data-action="remove"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount - 1); }); this.element.querySelector('[data-action="add"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount + 1); }); this.updateStepper(); }
-    resizeOutputs(count, silent = false) { const next = Math.max(2, Math.min(5, count)); if (next === this.outputCount) return; if (next < this.outputCount) this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next); this.outputCount = next; this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); this.engine.drawLines(); this.engine.calculateGraph(); this.engine.renderGroups(); if (!silent) this.engine.commitHistory(); }
-    updateStepper() { this.element.querySelector('[data-action="remove"]').disabled = this.outputCount <= 2; this.element.querySelector('[data-action="add"]').disabled = this.outputCount >= 5; }
+    resizeOutputs(count, silent = false) { const next = Math.max(2, Math.min(4, count)); if (next === this.outputCount) return; if (next < this.outputCount) this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next); this.outputCount = next; this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); this.engine.drawLines(); this.engine.calculateGraph(); this.engine.renderGroups(); if (!silent) this.engine.commitHistory(); }
+    updateStepper() { this.element.querySelector('[data-action="remove"]').disabled = this.outputCount <= 2; this.element.querySelector('[data-action="add"]').disabled = this.outputCount >= 4; }
     evaluate() { const value = this.input('in'), result = {}; for (let index = 1; index <= this.outputCount; index++) result[`out${index}`] = value; this.updatePreviews(result); return result; }
     exportState() { return { outputCount: this.outputCount }; }
-    importState(state = {}) { this.outputCount = Math.max(2, Math.min(5, state.outputCount || 2)); this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); }
+    importState(state = {}) { this.outputCount = Math.max(2, Math.min(4, state.outputCount || 2)); this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); }
 }
 
 class CanvasEngine {
@@ -138,12 +138,17 @@ class CanvasEngine {
     bindEvents() {
         document.querySelectorAll('.drag-btn').forEach(button => button.addEventListener('mousedown', event => this.startGhostDrag(event, button.dataset.type)));
         this.workspace.addEventListener('mousedown', event => {
-            if (event.target.classList.contains('port-out')) this.startConnection(event);
+            const modifier = event.ctrlKey || event.metaKey;
+            if (event.target.classList.contains('connection-waypoint')) modifier ? this.removeWaypoint(event) : this.startWaypointDrag(event);
+            else if (event.target.classList.contains('connection-hit')) { if (modifier) this.disconnectConnection(event.target.dataset.connectionId); }
+            else if (event.target.classList.contains('node-port') && modifier) this.disconnectPort(event.target);
+            else if (event.target.classList.contains('port-out')) this.startConnection(event);
             else if (!event.target.closest('.node, .group-box, .action-menu, .workspace-topbar')) {
-                if (event.button === 1 || (event.button === 0 && this.spacePressed)) this.startPan(event);
-                else if (event.button === 0) this.startMarqueeSelection(event);
+                if (event.button === 0 && modifier) this.startMarqueeSelection(event);
+                else if (event.button === 0 || event.button === 1) this.startPan(event);
             }
         });
+        this.workspace.addEventListener('dblclick', event => { if (event.target.classList.contains('connection-hit')) this.addWaypoint(event.target.dataset.connectionId, event.clientX, event.clientY); });
         this.workspace.addEventListener('wheel', event => { event.preventDefault(); this.zoomBy(event.deltaY > 0 ? -.05 : .05, event.clientX, event.clientY); }, { passive: false });
         const actions = { 'btn-copy': () => this.copySelected(), 'btn-paste': () => this.paste(), 'btn-delete': () => this.deleteSelected(), 'btn-group': () => this.groupSelected(), 'btn-ungroup': () => this.ungroupSelected(), 'btn-zoom-in': () => this.zoomBy(.05), 'btn-zoom-out': () => this.zoomBy(-.05), 'btn-undo': () => this.undo(), 'btn-redo': () => this.redo() };
         Object.entries(actions).forEach(([id, handler]) => document.getElementById(id).addEventListener('click', handler));
@@ -207,14 +212,14 @@ class CanvasEngine {
         this.applyTransform(); this.drawLines();
     }
     startPan(event) {
-        if (event.button !== 0 && event.button !== 1) return; event.preventDefault();
-        const origin = { x: event.clientX, y: event.clientY, panX: this.pan.x, panY: this.pan.y };
-        const move = e => { this.pan.x = origin.panX + e.clientX - origin.x; this.pan.y = origin.panY + e.clientY - origin.y; this.applyTransform(); };
-        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+        if (event.button !== 0 && event.button !== 1) return; event.preventDefault(); this.workspace.classList.add('is-panning');
+        const origin = { x: event.clientX, y: event.clientY, panX: this.pan.x, panY: this.pan.y }; let moved = false;
+        const move = e => { moved ||= Math.abs(e.clientX - origin.x) + Math.abs(e.clientY - origin.y) > 2; this.pan.x = origin.panX + e.clientX - origin.x; this.pan.y = origin.panY + e.clientY - origin.y; this.applyTransform(); };
+        const up = () => { this.workspace.classList.remove('is-panning'); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (!moved && event.button === 0 && !this.spacePressed) this.clearSelection(); };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     }
     startMarqueeSelection(event) {
-        event.preventDefault(); const workspaceRect = this.workspace.getBoundingClientRect(), box = document.getElementById('selectionBox');
+        event.preventDefault(); this.workspace.classList.add('is-selecting'); const workspaceRect = this.workspace.getBoundingClientRect(), box = document.getElementById('selectionBox');
         const start = { x: event.clientX, y: event.clientY }; const base = event.shiftKey ? new Set(this.selectedNodes) : new Set(); let moved = false;
         if (!event.shiftKey) { this.selectedNodes.clear(); this.selectedGroups.clear(); this.updateSelectionUI(); }
         const move = current => {
@@ -225,39 +230,44 @@ class CanvasEngine {
             this.nodes.forEach(node => { const rect = node.element.getBoundingClientRect(); if (rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top) this.selectedNodes.add(node); });
             this.updateSelectionUI();
         };
-        const up = () => { box.classList.remove('visible'); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (!moved && !event.shiftKey) this.clearSelection(); };
+        const up = () => { box.classList.remove('visible'); this.workspace.classList.remove('is-selecting'); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (!moved && !event.shiftKey) this.clearSelection(); };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     }
     startNodeDrag(event, anchor) {
         if (event.button !== 0) return; event.stopPropagation();
         if (!this.selectedNodes.has(anchor) || event.shiftKey) this.selectNode(anchor, event.shiftKey); else { this.selectedGroups.clear(); this.updateSelectionUI(); }
         const moving = this.selectedNodes.has(anchor) ? [...this.selectedNodes] : [anchor];
-        const initial = moving.map(node => ({ node, x: node.x, y: node.y })); const start = { x: event.clientX, y: event.clientY }; let changed = false;
-        const move = e => { const dx = (e.clientX - start.x) / this.scale, dy = (e.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; initial.forEach(item => { item.node.x = item.x + dx; item.node.y = item.y + dy; item.node.element.style.left = `${item.node.x}px`; item.node.element.style.top = `${item.node.y}px`; }); this.drawLines(); };
+        const movingIds = new Set(moving.map(node => node.id)), initial = moving.map(node => ({ node, x: node.x, y: node.y })), routes = this.connections.filter(connection => movingIds.has(connection.fromNode) && movingIds.has(connection.toNode)).map(connection => ({ connection: this.normalizeConnection(connection), points: (connection.waypoints || []).map(point => ({ ...point })) })), start = { x: event.clientX, y: event.clientY }; let changed = false;
+        const move = e => { const dx = (e.clientX - start.x) / this.scale, dy = (e.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; initial.forEach(item => { item.node.x = item.x + dx; item.node.y = item.y + dy; item.node.element.style.left = `${item.node.x}px`; item.node.element.style.top = `${item.node.y}px`; }); routes.forEach(route => { route.connection.waypoints = route.points.map(point => ({ x: point.x + dx, y: point.y + dy })); }); this.drawLines(); };
         const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) { moving.forEach(node => this.reassignNodeByPosition(node)); this.renderGroups(); this.commitHistory(); } };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     }
     startGhostDrag(event, type) {
         event.preventDefault(); const previewNode = this.instantiateNode(type, `preview_${Date.now()}`, 0, 0); const ghost = previewNode.buildHTML(); ghost.classList.add('ghost-mode'); document.body.appendChild(ghost);
         const move = e => { ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px`; const point = this.clientToCanvas(e.clientX, e.clientY); this.highlightGroupAt(point.x, point.y); }; move(event);
-        const up = e => { const previewHeight = ghost.offsetHeight || 100; ghost.remove(); this.highlightGroupAt(null, null); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); const rect = this.workspace.getBoundingClientRect(); if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) { const point = this.clientToCanvas(e.clientX, e.clientY), x = point.x - 105, y = point.y - previewHeight / 2; const group = this.groupAtPoint(point.x, point.y); this.createNode(type, x, y, { groupId: group?.id, silent: true }); this.renderGroups(); this.calculateGraph(); this.commitHistory(); if (group) this.showToast(`Nó adicionado a “${group.name}”.`); } };
+        const up = e => { const previewHeight = ghost.offsetHeight || 100; ghost.remove(); this.highlightGroupAt(null, null); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); const rect = this.workspace.getBoundingClientRect(); if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) { const point = this.clientToCanvas(e.clientX, e.clientY), x = point.x - 120, y = point.y - previewHeight / 2; const group = this.groupAtPoint(point.x, point.y); this.createNode(type, x, y, { groupId: group?.id, silent: true }); this.renderGroups(); this.calculateGraph(); this.commitHistory(); if (group) this.showToast(`Nó adicionado a “${group.name}”.`); } };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     }
     clientToCanvas(clientX, clientY) { const rect = this.workspace.getBoundingClientRect(); return { x: (clientX - rect.left - this.pan.x) / this.scale, y: (clientY - rect.top - this.pan.y) / this.scale }; }
     portPoint(element) { const port = element.getBoundingClientRect(), canvas = this.canvas.getBoundingClientRect(); return { x: (port.left - canvas.left + port.width / 2) / this.scale, y: (port.top - canvas.top + port.height / 2) / this.scale }; }
-    curve(start, end) { const bend = Math.max(65, Math.abs(end.x - start.x) * .45); return `M ${start.x} ${start.y} C ${start.x + bend} ${start.y}, ${end.x - bend} ${end.y}, ${end.x} ${end.y}`; }
+    curve(start, end) { const direction = end.x >= start.x ? 1 : -1, bend = Math.max(55, Math.abs(end.x - start.x) * .42); return `M ${start.x} ${start.y} C ${start.x + bend * direction} ${start.y}, ${end.x - bend * direction} ${end.y}, ${end.x} ${end.y}`; }
+    routePath(points) { return points.slice(0, -1).map((point, index) => this.curve(point, points[index + 1])).join(' '); }
+    normalizeConnection(connection) { connection.id ||= `connection_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`; connection.waypoints = Array.isArray(connection.waypoints) ? connection.waypoints : []; return connection; }
+    connectionPoints(connection) {
+        const from = this.canvas.querySelector(`.port-out[data-node="${connection.fromNode}"][data-port="${connection.fromPort}"]`), to = this.canvas.querySelector(`.port-in[data-node="${connection.toNode}"][data-port="${connection.toPort}"]`);
+        if (!from || !to) return null; return [this.portPoint(from), ...connection.waypoints.map(point => ({ ...point })), this.portPoint(to)];
+    }
     startConnection(event) {
         event.stopPropagation(); const source = event.target;
-        if (this.connections.some(connection => connection.fromNode === source.dataset.node && connection.fromPort === source.dataset.port)) { this.showToast('Esta saída já está conectada. Use uma bifurcação.'); return; }
         const temp = document.createElementNS('http://www.w3.org/2000/svg', 'path'); temp.classList.add('connection-temp'); this.svg.appendChild(temp);
         const start = this.portPoint(source);
         const move = e => { const rect = this.canvas.getBoundingClientRect(); temp.setAttribute('d', this.curve(start, { x: (e.clientX - rect.left) / this.scale, y: (e.clientY - rect.top) / this.scale })); };
         const up = e => {
             temp.remove(); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
             const target = e.target.closest?.('.port-in'); if (!target) return;
-            const connection = { fromNode: source.dataset.node, fromPort: source.dataset.port, toNode: target.dataset.node, toPort: target.dataset.port };
+            const connection = { id: `connection_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, fromNode: source.dataset.node, fromPort: source.dataset.port, toNode: target.dataset.node, toPort: target.dataset.port, waypoints: [] };
             if (connection.fromNode === connection.toNode || this.wouldCreateCycle(connection)) { this.showToast('Essa conexão criaria um ciclo inválido.'); return; }
-            this.connections = this.connections.filter(item => !(item.toNode === connection.toNode && item.toPort === connection.toPort));
+            this.connections = this.connections.filter(item => !((item.toNode === connection.toNode && item.toPort === connection.toPort) || (item.fromNode === connection.fromNode && item.fromPort === connection.fromPort)));
             this.connections.push(connection); this.drawLines(); this.calculateGraph(); this.commitHistory();
         };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
@@ -266,9 +276,41 @@ class CanvasEngine {
         const seen = new Set(); const visit = id => { if (id === candidate.fromNode) return true; if (seen.has(id)) return false; seen.add(id); return this.connections.filter(c => c.fromNode === id).some(c => visit(c.toNode)); };
         return visit(candidate.toNode);
     }
+    disconnectPort(port) {
+        const before = this.connections.length, nodeId = port.dataset.node, portName = port.dataset.port, isOutput = port.classList.contains('port-out');
+        this.connections = this.connections.filter(connection => isOutput ? !(connection.fromNode === nodeId && connection.fromPort === portName) : !(connection.toNode === nodeId && connection.toPort === portName));
+        if (this.connections.length !== before) { this.drawLines(); this.calculateGraph(); this.commitHistory(); this.showToast('Conexão desfeita.'); }
+    }
+    disconnectConnection(connectionId) {
+        const before = this.connections.length; this.connections = this.connections.filter(connection => this.normalizeConnection(connection).id !== connectionId);
+        if (this.connections.length !== before) { this.drawLines(); this.calculateGraph(); this.commitHistory(); this.showToast('Conexão desfeita.'); }
+    }
+    distanceToSegment(point, start, end) {
+        const dx = end.x - start.x, dy = end.y - start.y, lengthSquared = dx * dx + dy * dy; if (!lengthSquared) return Math.hypot(point.x - start.x, point.y - start.y);
+        const amount = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared)), projected = { x: start.x + amount * dx, y: start.y + amount * dy }; return Math.hypot(point.x - projected.x, point.y - projected.y);
+    }
+    addWaypoint(connectionId, clientX, clientY) {
+        const connection = this.connections.find(item => this.normalizeConnection(item).id === connectionId); if (!connection) return; const point = this.clientToCanvas(clientX, clientY), points = this.connectionPoints(connection); if (!points) return;
+        let segmentIndex = 0, distance = Infinity; for (let index = 0; index < points.length - 1; index++) { const current = this.distanceToSegment(point, points[index], points[index + 1]); if (current < distance) { distance = current; segmentIndex = index; } }
+        connection.waypoints.splice(segmentIndex, 0, point); this.drawLines(); this.commitHistory(); this.showToast('Ponto de rota adicionado. Arraste para ajustar o fio.');
+    }
+    startWaypointDrag(event) {
+        if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); const connection = this.connections.find(item => this.normalizeConnection(item).id === event.target.dataset.connectionId), index = Number(event.target.dataset.index); if (!connection || !connection.waypoints[index]) return; const initial = { ...connection.waypoints[index] }, start = { x: event.clientX, y: event.clientY }; let changed = false;
+        const move = current => { const dx = (current.clientX - start.x) / this.scale, dy = (current.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; connection.waypoints[index] = { x: initial.x + dx, y: initial.y + dy }; this.drawLines(); };
+        const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) this.commitHistory(); };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    }
+    removeWaypoint(event) {
+        event.preventDefault(); event.stopPropagation(); const connection = this.connections.find(item => this.normalizeConnection(item).id === event.target.dataset.connectionId), index = Number(event.target.dataset.index); if (!connection || !connection.waypoints[index]) return; connection.waypoints.splice(index, 1); this.drawLines(); this.commitHistory(); this.showToast('Ponto de rota removido.');
+    }
     drawLines() {
-        this.svg.querySelectorAll('.connection').forEach(line => line.remove());
-        this.connections.forEach(connection => { const from = this.canvas.querySelector(`.port-out[data-node="${connection.fromNode}"][data-port="${connection.fromPort}"]`); const to = this.canvas.querySelector(`.port-in[data-node="${connection.toNode}"][data-port="${connection.toPort}"]`); if (!from || !to) return; const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.classList.add('connection'); path.setAttribute('d', this.curve(this.portPoint(from), this.portPoint(to))); this.svg.appendChild(path); });
+        this.svg.querySelectorAll('.connection, .connection-hit, .connection-waypoint').forEach(element => element.remove());
+        this.connections.forEach(rawConnection => {
+            const connection = this.normalizeConnection(rawConnection), points = this.connectionPoints(connection); if (!points) return; const pathData = this.routePath(points);
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.classList.add('connection'); path.setAttribute('d', pathData); this.svg.appendChild(path);
+            const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'path'); hitArea.classList.add('connection-hit'); hitArea.dataset.connectionId = connection.id; hitArea.setAttribute('d', pathData); this.svg.appendChild(hitArea);
+            connection.waypoints.forEach((point, index) => { const handle = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); handle.classList.add('connection-waypoint'); handle.dataset.connectionId = connection.id; handle.dataset.index = index; handle.setAttribute('cx', point.x); handle.setAttribute('cy', point.y); handle.setAttribute('r', 6); this.svg.appendChild(handle); });
+        });
     }
     calculateGraph() {
         document.querySelectorAll('.port-preview').forEach(element => element.textContent = '—'); this.evaluationStack.clear();
@@ -290,7 +332,7 @@ class CanvasEngine {
         chosenGroups.forEach(group => group.nodeIds.forEach(id => nodeIds.add(id))); if (!nodeIds.size && !chosenGroups.length) return;
         this.clipboard = {
             nodes: [...nodeIds].map(id => ({ oldId: id, ...this.nodes.get(id).serialize() })),
-            connections: this.connections.filter(connection => nodeIds.has(connection.fromNode) && nodeIds.has(connection.toNode)).map(connection => ({ ...connection })),
+            connections: this.connections.filter(connection => nodeIds.has(connection.fromNode) && nodeIds.has(connection.toNode)).map(connection => { this.normalizeConnection(connection); return { ...connection, waypoints: connection.waypoints.map(point => ({ ...point })) }; }),
             groups: chosenGroups.map(group => ({ ...group, nodeIds: [...group.nodeIds] }))
         };
         this.pasteOffset = 0; this.showToast(`${nodeIds.size} nó(s) e ${chosenGroups.length} grupo(s) copiado(s).`); document.getElementById('btn-paste').disabled = false;
@@ -299,7 +341,7 @@ class CanvasEngine {
         if (!this.clipboard?.nodes?.length) { this.showToast('Nada para colar.'); return; }
         this.pasteOffset = (this.pasteOffset || 0) + 28; const offset = this.pasteOffset, idMap = new Map(); this.clearSelection();
         this.clipboard.nodes.forEach(data => { const node = this.createNode(data.type, data.x + offset, data.y + offset, { state: data.state, silent: true }); idMap.set(data.oldId, node.id); });
-        this.clipboard.connections.forEach(connection => this.connections.push({ ...connection, fromNode: idMap.get(connection.fromNode), toNode: idMap.get(connection.toNode) }));
+        this.clipboard.connections.forEach(connection => this.connections.push({ ...connection, id: `connection_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, fromNode: idMap.get(connection.fromNode), toNode: idMap.get(connection.toNode), waypoints: (connection.waypoints || []).map(point => ({ x: point.x + offset, y: point.y + offset })) }));
         const groupedNewNodes = new Set();
         this.clipboard.groups.forEach(group => { const id = `group_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`; this.groups.set(id, { id, name: `${group.name} — cópia`, x: group.x + offset, y: group.y + offset, width: group.width, height: group.height, nodeIds: group.nodeIds.map(nodeId => idMap.get(nodeId)).filter(Boolean) }); this.selectedGroups.add(id); group.nodeIds.forEach(nodeId => groupedNewNodes.add(idMap.get(nodeId))); });
         idMap.forEach(nodeId => { if (!groupedNewNodes.has(nodeId)) this.selectedNodes.add(this.nodes.get(nodeId)); });
@@ -320,13 +362,13 @@ class CanvasEngine {
         groupIds.forEach(id => this.groups.delete(id)); this.clearSelection(); this.renderGroups(); this.commitHistory(); this.showToast('Grupo desfeito. Os nós foram mantidos.');
     }
     cleanupGroups() { this.groups.forEach(group => { group.nodeIds = [...new Set(group.nodeIds)].filter(nodeId => this.nodes.has(nodeId)); }); [...this.selectedGroups].forEach(id => { if (!this.groups.has(id)) this.selectedGroups.delete(id); }); }
-    boundsForNodes(nodeIds) { const nodes = nodeIds.map(id => this.nodes.get(id)).filter(Boolean); if (!nodes.length) return { x: 2500, y: 2500, width: 300, height: 220 }; const x = Math.min(...nodes.map(node => node.x)) - 28, y = Math.min(...nodes.map(node => node.y)) - 44, right = Math.max(...nodes.map(node => node.x + (node.element.offsetWidth || 210))) + 28, bottom = Math.max(...nodes.map(node => node.y + (node.element.offsetHeight || 100))) + 28; return { x, y, width: Math.max(260, right - x), height: Math.max(180, bottom - y) }; }
+    boundsForNodes(nodeIds) { const nodes = nodeIds.map(id => this.nodes.get(id)).filter(Boolean); if (!nodes.length) return { x: 2500, y: 2500, width: 300, height: 220 }; const x = Math.min(...nodes.map(node => node.x)) - 28, y = Math.min(...nodes.map(node => node.y)) - 44, right = Math.max(...nodes.map(node => node.x + (node.element.offsetWidth || 240))) + 28, bottom = Math.max(...nodes.map(node => node.y + (node.element.offsetHeight || 100))) + 28; return { x, y, width: Math.max(290, right - x), height: Math.max(180, bottom - y) }; }
     ensureGroupBounds(group) { if (![group.x, group.y, group.width, group.height].every(Number.isFinite)) Object.assign(group, this.boundsForNodes(group.nodeIds)); group.width = Math.max(180, group.width); group.height = Math.max(130, group.height); return group; }
     groupBounds(group) { this.ensureGroupBounds(group); return { left: group.x, top: group.y, right: group.x + group.width, bottom: group.y + group.height, width: group.width, height: group.height }; }
     groupAtPoint(x, y) { return [...this.groups.values()].reverse().find(group => { const bounds = this.groupBounds(group); return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom; }); }
     highlightGroupAt(x, y) { const group = x === null ? null : this.groupAtPoint(x, y); document.querySelectorAll('.group-box').forEach(box => box.classList.toggle('drop-target', box.dataset.groupId === group?.id)); }
     reassignNodeByPosition(node) {
-        const target = this.groupAtPoint(node.x + (node.element.offsetWidth || 210) / 2, node.y + (node.element.offsetHeight || 100) / 2); let changed = false;
+        const target = this.groupAtPoint(node.x + (node.element.offsetWidth || 240) / 2, node.y + (node.element.offsetHeight || 100) / 2); let changed = false;
         this.groups.forEach(group => { if (group.id !== target?.id && group.nodeIds.includes(node.id)) { group.nodeIds = group.nodeIds.filter(id => id !== node.id); changed = true; } });
         if (target && !target.nodeIds.includes(node.id)) { target.nodeIds.push(node.id); changed = true; } return changed;
     }
@@ -334,8 +376,8 @@ class CanvasEngine {
         if (event.button !== 0 || event.target.closest('.group-title, .group-resize-handle')) return; event.preventDefault(); event.stopPropagation();
         if (!this.selectedGroups.has(group.id) || event.shiftKey) this.selectGroup(group, event.shiftKey); else { this.selectedNodes.clear(); this.updateSelectionUI(); }
         const movingGroups = [...this.selectedGroups].map(id => this.groups.get(id)).filter(Boolean), movingNodeIds = new Set(); movingGroups.forEach(item => item.nodeIds.forEach(id => movingNodeIds.add(id)));
-        const groupsStart = movingGroups.map(item => ({ item, x: item.x, y: item.y })), nodesStart = [...movingNodeIds].map(id => this.nodes.get(id)).filter(Boolean).map(node => ({ node, x: node.x, y: node.y })), start = { x: event.clientX, y: event.clientY }; let changed = false;
-        const move = current => { const dx = (current.clientX - start.x) / this.scale, dy = (current.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; groupsStart.forEach(entry => { entry.item.x = entry.x + dx; entry.item.y = entry.y + dy; }); nodesStart.forEach(entry => { entry.node.x = entry.x + dx; entry.node.y = entry.y + dy; entry.node.element.style.left = `${entry.node.x}px`; entry.node.element.style.top = `${entry.node.y}px`; }); this.renderGroups(); this.drawLines(); };
+        const groupsStart = movingGroups.map(item => ({ item, x: item.x, y: item.y })), nodesStart = [...movingNodeIds].map(id => this.nodes.get(id)).filter(Boolean).map(node => ({ node, x: node.x, y: node.y })), routes = this.connections.filter(connection => movingNodeIds.has(connection.fromNode) && movingNodeIds.has(connection.toNode)).map(connection => ({ connection: this.normalizeConnection(connection), points: (connection.waypoints || []).map(point => ({ ...point })) })), start = { x: event.clientX, y: event.clientY }; let changed = false;
+        const move = current => { const dx = (current.clientX - start.x) / this.scale, dy = (current.clientY - start.y) / this.scale; changed ||= Math.abs(dx) + Math.abs(dy) > 1; groupsStart.forEach(entry => { entry.item.x = entry.x + dx; entry.item.y = entry.y + dy; }); nodesStart.forEach(entry => { entry.node.x = entry.x + dx; entry.node.y = entry.y + dy; entry.node.element.style.left = `${entry.node.x}px`; entry.node.element.style.top = `${entry.node.y}px`; }); routes.forEach(route => { route.connection.waypoints = route.points.map(point => ({ x: point.x + dx, y: point.y + dy })); }); this.renderGroups(); this.drawLines(); };
         const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); if (changed) this.commitHistory(); };
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     }
@@ -349,9 +391,9 @@ class CanvasEngine {
         const layer = document.getElementById('groups-layer'); layer.innerHTML = ''; this.cleanupGroups();
         this.groups.forEach((group, index) => { group.name ||= `Grupo ${index + 1}`; this.ensureGroupBounds(group); const box = document.createElement('div'); box.className = 'group-box'; box.dataset.groupId = group.id; Object.assign(box.style, { left: `${group.x}px`, top: `${group.y}px`, width: `${group.width}px`, height: `${group.height}px` }); box.addEventListener('mousedown', event => this.startGroupDrag(event, group)); const title = document.createElement('input'); title.className = 'group-title'; title.type = 'text'; title.value = group.name; title.maxLength = 40; title.setAttribute('aria-label', 'Nome do grupo'); title.title = 'Clique para renomear'; title.addEventListener('mousedown', event => { event.stopPropagation(); this.selectGroup(group); }); title.addEventListener('change', event => { group.name = event.target.value.trim() || `Grupo ${index + 1}`; event.target.value = group.name; this.commitHistory(); }); box.appendChild(title); ['nw', 'ne', 'sw', 'se'].forEach(direction => { const handle = document.createElement('span'); handle.className = 'group-resize-handle'; handle.dataset.direction = direction; handle.addEventListener('mousedown', event => this.startGroupResize(event, group, direction)); box.appendChild(handle); }); layer.appendChild(box); }); this.updateSelectionUI();
     }
-    snapshot() { return { flowTitle: document.getElementById('flowTitle').value.trim() || 'Meu fluxo', nodes: [...this.nodes.values()].map(node => ({ id: node.id, ...node.serialize() })), connections: this.connections.map(connection => ({ ...connection })), groups: [...this.groups.values()].map(group => ({ id: group.id, name: group.name, x: group.x, y: group.y, width: group.width, height: group.height, nodeIds: [...group.nodeIds] })) }; }
+    snapshot() { return { flowTitle: document.getElementById('flowTitle').value.trim() || 'Meu fluxo', nodes: [...this.nodes.values()].map(node => ({ id: node.id, ...node.serialize() })), connections: this.connections.map(connection => { this.normalizeConnection(connection); return { ...connection, waypoints: connection.waypoints.map(point => ({ ...point })) }; }), groups: [...this.groups.values()].map(group => ({ id: group.id, name: group.name, x: group.x, y: group.y, width: group.width, height: group.height, nodeIds: [...group.nodeIds] })) }; }
     commitHistory() { if (this.isRestoring) return; const state = JSON.stringify(this.snapshot()); if (this.history[this.historyIndex] === state) return; this.history = this.history.slice(0, this.historyIndex + 1); this.history.push(state); if (this.history.length > 60) this.history.shift(); this.historyIndex = this.history.length - 1; this.updateHistoryButtons(); }
-    restore(state) { this.isRestoring = true; this.nodes.forEach(node => node.element.remove()); this.nodes.clear(); this.connections = []; this.groups.clear(); this.clearSelection(); const data = JSON.parse(state); document.getElementById('flowTitle').value = data.flowTitle || 'Meu fluxo'; data.nodes.forEach(node => this.createNode(node.type, node.x, node.y, { id: node.id, state: node.state, silent: true })); this.connections = data.connections; (data.groups || []).forEach((group, index) => { const restored = { ...group, name: group.name || `Grupo ${index + 1}` }; this.ensureGroupBounds(restored); this.groups.set(restored.id, restored); }); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.isRestoring = false; this.updateHistoryButtons(); }
+    restore(state) { this.isRestoring = true; this.nodes.forEach(node => node.element.remove()); this.nodes.clear(); this.connections = []; this.groups.clear(); this.clearSelection(); const data = JSON.parse(state); document.getElementById('flowTitle').value = data.flowTitle || 'Meu fluxo'; data.nodes.forEach(node => this.createNode(node.type, node.x, node.y, { id: node.id, state: node.state, silent: true })); this.connections = (data.connections || []).map(connection => this.normalizeConnection({ ...connection, waypoints: (connection.waypoints || []).map(point => ({ ...point })) })); (data.groups || []).forEach((group, index) => { const restored = { ...group, name: group.name || `Grupo ${index + 1}` }; this.ensureGroupBounds(restored); this.groups.set(restored.id, restored); }); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.isRestoring = false; this.updateHistoryButtons(); }
     undo() { if (this.historyIndex <= 0) return; this.historyIndex--; this.restore(this.history[this.historyIndex]); }
     redo() { if (this.historyIndex >= this.history.length - 1) return; this.historyIndex++; this.restore(this.history[this.historyIndex]); }
     updateHistoryButtons() { document.getElementById('btn-undo').disabled = this.historyIndex <= 0; document.getElementById('btn-redo').disabled = this.historyIndex >= this.history.length - 1; }
