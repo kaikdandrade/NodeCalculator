@@ -13,33 +13,41 @@
             <span class="brand-mark" aria-hidden="true">N</span>
             <div><strong>Node Calculator</strong><small>Editor de fluxo</small></div>
         </div>
+        <p class="sidebar-hint">Arraste um componente para a área de trabalho.</p>
 
         <section class="component-section">
             <h2>Entradas</h2>
             <button class="drag-btn" data-type="number"><span>123</span>Número</button>
-            <button class="drag-btn" data-type="decimal"><span>1,5</span>Número com vírgula</button>
+            <button class="drag-btn" data-type="decimal"><span>1,5</span>Número decimal</button>
             <button class="drag-btn" data-type="pi"><span>π</span>Constante PI</button>
         </section>
         <section class="component-section">
             <h2>Operações</h2>
             <button class="drag-btn" data-type="add"><span>+</span>Soma</button>
+            <button class="drag-btn" data-type="subtract"><span>−</span>Subtração</button>
             <button class="drag-btn" data-type="multiply"><span>×</span>Multiplicação</button>
+            <button class="drag-btn" data-type="divide"><span>÷</span>Divisão</button>
+            <button class="drag-btn" data-type="modulo"><span>mod</span>Módulo</button>
             <button class="drag-btn" data-type="power"><span>xʸ</span>Potência</button>
             <button class="drag-btn" data-type="root"><span>ⁿ√</span>Raiz</button>
             <button class="drag-btn" data-type="percentage"><span>%</span>Porcentagem</button>
             <button class="drag-btn" data-type="log"><span>log</span>Logaritmo</button>
+            <button class="drag-btn" data-type="average"><span>x̄</span>Média</button>
+            <button class="drag-btn" data-type="minimum"><span>min</span>Mínimo</button>
+            <button class="drag-btn" data-type="maximum"><span>max</span>Máximo</button>
+            <button class="drag-btn" data-type="absolute"><span>|x|</span>Valor absoluto</button>
+            <button class="drag-btn" data-type="round"><span>≈</span>Arredondar</button>
         </section>
         <section class="component-section">
             <h2>Fluxo</h2>
             <button class="drag-btn" data-type="bifurcation"><span>⑂</span>Bifurcação</button>
             <button class="drag-btn" data-type="result"><span>=</span>Resultado</button>
         </section>
-        <p class="sidebar-hint">Arraste um componente para a área de trabalho.</p>
     </aside>
 
     <main class="workspace" id="workspace" aria-label="Área de edição do fluxo">
         <div class="workspace-topbar">
-            <div><strong>Fluxo sem título</strong><span id="zoomLabel">100%</span></div>
+            <div><input id="flowTitle" type="text" value="Meu fluxo" maxlength="60" aria-label="Nome do fluxo" title="Clique para renomear"><span id="zoomLabel">100%</span></div>
             <p>Shift + clique seleciona vários nós</p>
         </div>
 
