@@ -1,53 +1,74 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Calculadora de Automação Gamificada</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1020">
+    <title>Node Calculator</title>
     <link rel="stylesheet" href="style.css">
 </head>
-
 <body>
-    <header id="sidebar">
-        <h3>Componentes</h3>
-        <button class="drag-btn" data-type="number">Número</button>
-        <button class="drag-btn" data-type="add">Soma (+)</button>
-        <button class="drag-btn" data-type="multiply">Multiplicação (x)</button>
-        <button class="drag-btn" data-type="power">Potência (x²)</button>
-        <button class="drag-btn" data-type="root">Raiz (ⁿ√)</button>
-        <button class="drag-btn" data-type="percentage">Porcentagem (%)</button>
-        <button class="drag-btn" data-type="log">Logaritmo (log)</button>
-        <button class="drag-btn" data-type="result">Resultado</button>
-        <hr>
-        <button class="drag-btn" data-type="pi">PI (π)</button>
-        <button class="drag-btn" data-type="bifurcation">Bifurcação</button>
-        <button class="drag-btn quest-btn" data-type="quest">Nova Quest</button>
-    </header>
-
-    <div class="workspace" id="workspace">
-        <div class="action-menu" id="actionMenu">
-            <div class="menu-title">Ações do Fluxo</div>
-            <div class="status-text" id="selectionStatus">Nenhum nó ativo</div>
-            <hr>
-            <button id="btn-copy" title="Ctrl + C">Copiar</button>
-            <button id="btn-paste" title="Ctrl + V">Colar</button>
-            <button id="btn-delete" class="btn-danger" title="Delete">Excluir ✖</button>
-            <hr>
-            <div class="menu-title">Histórico</div>
-            <div class="history-controls">
-                <button id="btn-undo" title="Ctrl + Z">↩ Undo</button>
-                <button id="btn-redo" title="Ctrl + Y">Redo ↪</button>
-            </div>
+    <aside class="sidebar" aria-label="Biblioteca de componentes">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">N</span>
+            <div><strong>Node Calculator</strong><small>Editor de fluxo</small></div>
         </div>
+
+        <section class="component-section">
+            <h2>Entradas</h2>
+            <button class="drag-btn" data-type="number"><span>123</span>Número</button>
+            <button class="drag-btn" data-type="pi"><span>π</span>Constante PI</button>
+        </section>
+        <section class="component-section">
+            <h2>Operações</h2>
+            <button class="drag-btn" data-type="add"><span>+</span>Soma</button>
+            <button class="drag-btn" data-type="multiply"><span>×</span>Multiplicação</button>
+            <button class="drag-btn" data-type="power"><span>xʸ</span>Potência</button>
+            <button class="drag-btn" data-type="root"><span>ⁿ√</span>Raiz</button>
+            <button class="drag-btn" data-type="percentage"><span>%</span>Porcentagem</button>
+            <button class="drag-btn" data-type="log"><span>log</span>Logaritmo</button>
+        </section>
+        <section class="component-section">
+            <h2>Fluxo</h2>
+            <button class="drag-btn" data-type="bifurcation"><span>⑂</span>Bifurcação</button>
+            <button class="drag-btn" data-type="result"><span>=</span>Resultado</button>
+        </section>
+        <p class="sidebar-hint">Arraste um componente para a área de trabalho.</p>
+    </aside>
+
+    <main class="workspace" id="workspace" aria-label="Área de edição do fluxo">
+        <div class="workspace-topbar">
+            <div><strong>Fluxo sem título</strong><span id="zoomLabel">100%</span></div>
+            <p>Shift + clique seleciona vários nós</p>
+        </div>
+
+        <section class="action-menu" aria-label="Ações do fluxo">
+            <div class="menu-heading"><div><small>Ações do fluxo</small><strong id="selectionStatus">Nenhum nó selecionado</strong></div></div>
+            <div class="action-grid">
+                <button id="btn-copy" title="Copiar (Ctrl+C)">Copiar</button>
+                <button id="btn-paste" title="Colar (Ctrl+V)">Colar</button>
+                <button id="btn-group" title="Agrupar seleção (Ctrl+G)">Agrupar</button>
+                <button id="btn-ungroup" title="Desagrupar seleção">Desagrupar</button>
+                <button id="btn-delete" class="danger" title="Excluir (Delete)">Excluir</button>
+            </div>
+            <div class="menu-divider"></div>
+            <div class="zoom-controls">
+                <button id="btn-zoom-out" aria-label="Diminuir zoom">−</button>
+                <span>Zoom</span>
+                <button id="btn-zoom-in" aria-label="Aumentar zoom">+</button>
+            </div>
+            <div class="history-controls">
+                <button id="btn-undo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+                <button id="btn-redo" title="Refazer (Ctrl+Y)">Refazer ↷</button>
+            </div>
+        </section>
 
         <div id="canvas">
             <div id="groups-layer"></div>
-            <svg id="connections"></svg>
+            <svg id="connections" aria-hidden="true"></svg>
         </div>
-    </div>
-
+        <div id="toast" role="status" aria-live="polite"></div>
+    </main>
     <script src="script.js"></script>
 </body>
-
 </html>
