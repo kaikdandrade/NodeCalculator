@@ -18,9 +18,10 @@ class NodeComponent {
         this.element.addEventListener('mousedown', event => {
             if (!event.target.classList.contains('node-port') && !event.target.closest('input')) this.engine.selectNode(this, event.shiftKey);
         });
-        this.element.querySelectorAll('input').forEach(input => input.addEventListener('input', () => this.engine.calculateGraph()));
+        this.bindContentEvents();
         return this.element;
     }
+    bindContentEvents() { this.element.querySelectorAll('input').forEach(input => input.addEventListener('input', () => this.engine.calculateGraph())); }
     input(port) { return this.engine.getInputValue(this.id, port); }
     updatePreviews(values) {
         Object.entries(values).forEach(([port, value]) => {
@@ -32,21 +33,35 @@ class NodeComponent {
         if (!Number.isFinite(value)) return '—';
         return Number.isInteger(value) ? String(value) : Number(value.toFixed(4)).toString();
     }
-    serialize() {
-        const input = this.element?.querySelector('input');
-        return { type: this.type, x: this.x, y: this.y, value: input ? input.value : null };
-    }
+    exportState() { return {}; }
+    importState() {}
+    serialize() { return { type: this.type, x: this.x, y: this.y, state: this.exportState() }; }
 }
 
 const inputPort = (id, port, label) => `<div class="node-row"><span class="node-port port-in" data-node="${id}" data-port="${port}"></span><span class="port-preview preview-in" id="prev_${port}_${id}">—</span><div class="row-center">${label}</div></div>`;
 const outputPort = (id, port, label = '') => `<div class="node-row"><div class="row-center">${label}</div><span class="port-preview preview-out" id="prev_${port}_${id}">—</span><span class="node-port port-out" data-node="${id}" data-port="${port}"></span></div>`;
 
 class NumberNode extends NodeComponent {
-    constructor(id, x, y, engine) { super(id, 'number', x, y, engine); }
-    title() { return 'Número'; }
-    renderContent() { return `<div class="node-row"><div class="row-center"><input type="number" value="0" step="any" aria-label="Valor"></div><span class="port-preview preview-out" id="prev_out_${this.id}">0</span><span class="node-port port-out" data-node="${this.id}" data-port="out"></span></div>`; }
-    evaluate() { const value = Number(this.element.querySelector('input').value) || 0; this.updatePreviews({ out: value }); return { out: value }; }
+    constructor(id, x, y, engine, type = 'number') { super(id, type, x, y, engine); this.outputCount = 1; this.values = ['0']; }
+    title() { return this.type === 'decimal' ? 'Número com vírgula' : 'Número'; }
+    renderContent() {
+        const rows = Array.from({ length: this.outputCount }, (_, index) => { const port = `out${index + 1}`, value = this.values[index] ?? '0'; return `<div class="node-row"><div class="row-center"><input class="node-number-input" type="text" inputmode="${this.type === 'decimal' ? 'decimal' : 'numeric'}" value="${value}" data-index="${index}" aria-label="Valor ${index + 1}" autocomplete="off" spellcheck="false"></div><span class="port-preview preview-out" id="prev_${port}_${this.id}">0</span><span class="node-port port-out" data-node="${this.id}" data-port="${port}"></span></div>`; }).join('');
+        return `${rows}<div class="node-footer"><small>Valores gerados</small><div class="node-stepper"><button type="button" data-action="remove" aria-label="Remover valor">−</button><output>${this.outputCount}</output><button type="button" data-action="add" aria-label="Adicionar valor">+</button></div></div>`;
+    }
+    bindContentEvents() {
+        this.element.querySelectorAll('.node-number-input').forEach(input => input.addEventListener('input', event => { const decimal = this.type === 'decimal'; let value = event.target.value.replace(decimal ? /[^0-9,.-]/g : /[^0-9-]/g, ''); value = value.replace(/(?!^)-/g, ''); if (decimal) { const separator = value.search(/[,.]/); if (separator >= 0) value = value.slice(0, separator + 1) + value.slice(separator + 1).replace(/[,.]/g, ''); } event.target.value = value; this.values[Number(event.target.dataset.index)] = value; this.engine.calculateGraph(); }));
+        this.element.querySelector('[data-action="remove"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount - 1); });
+        this.element.querySelector('[data-action="add"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount + 1); }); this.updateStepper();
+    }
+    resizeOutputs(count, silent = false) { const next = Math.max(1, Math.min(3, count)); if (next === this.outputCount) return; this.values = [...this.element.querySelectorAll('.node-number-input')].map(input => input.value); if (next < this.outputCount) this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next); this.outputCount = next; while (this.values.length < next) this.values.push('0'); this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); this.engine.drawLines(); this.engine.calculateGraph(); this.engine.renderGroups(); if (!silent) this.engine.commitHistory(); }
+    updateStepper() { const minus = this.element.querySelector('[data-action="remove"]'), plus = this.element.querySelector('[data-action="add"]'); if (minus) minus.disabled = this.outputCount <= 1; if (plus) plus.disabled = this.outputCount >= 3; }
+    parseValue(raw) { if (raw === '' || raw === '-') return 0; return Number(this.type === 'decimal' ? raw.replace(',', '.') : raw) || 0; }
+    evaluate() { const result = {}; this.element.querySelectorAll('.node-number-input').forEach((input, index) => { result[`out${index + 1}`] = this.parseValue(input.value); }); this.updatePreviews(result); return result; }
+    exportState() { return { outputCount: this.outputCount, values: [...this.element.querySelectorAll('.node-number-input')].map(input => input.value) }; }
+    importState(state = {}) { this.outputCount = Math.max(1, Math.min(3, state.outputCount || 1)); this.values = Array.isArray(state.values) ? state.values.slice(0, 3) : ['0']; this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); }
 }
+
+class DecimalNode extends NumberNode { constructor(id, x, y, engine) { super(id, x, y, engine, 'decimal'); } }
 
 class PiNode extends NodeComponent {
     constructor(id, x, y, engine) { super(id, 'pi', x, y, engine); }
@@ -82,10 +97,15 @@ class ResultNode extends NodeComponent {
 }
 
 class BifurcationNode extends NodeComponent {
-    constructor(id, x, y, engine) { super(id, 'bifurcation', x, y, engine); }
+    constructor(id, x, y, engine) { super(id, 'bifurcation', x, y, engine); this.outputCount = 2; }
     title() { return 'Bifurcação'; }
-    renderContent() { return inputPort(this.id, 'in', 'Entrada') + outputPort(this.id, 'out1', 'Ramo A') + outputPort(this.id, 'out2', 'Ramo B'); }
-    evaluate() { const value = this.input('in'); const result = { out1: value, out2: value }; this.updatePreviews(result); return result; }
+    renderContent() { const outputs = Array.from({ length: this.outputCount }, (_, index) => outputPort(this.id, `out${index + 1}`, `Ramo ${index + 1}`)).join(''); return `${inputPort(this.id, 'in', 'Entrada')}${outputs}<div class="node-footer"><small>Quantidade de ramos</small><div class="node-stepper"><button type="button" data-action="remove" aria-label="Remover ramo">−</button><output>${this.outputCount}</output><button type="button" data-action="add" aria-label="Adicionar ramo">+</button></div></div>`; }
+    bindContentEvents() { this.element.querySelector('[data-action="remove"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount - 1); }); this.element.querySelector('[data-action="add"]').addEventListener('click', event => { event.stopPropagation(); this.resizeOutputs(this.outputCount + 1); }); this.updateStepper(); }
+    resizeOutputs(count, silent = false) { const next = Math.max(2, Math.min(5, count)); if (next === this.outputCount) return; if (next < this.outputCount) this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next); this.outputCount = next; this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); this.engine.drawLines(); this.engine.calculateGraph(); this.engine.renderGroups(); if (!silent) this.engine.commitHistory(); }
+    updateStepper() { this.element.querySelector('[data-action="remove"]').disabled = this.outputCount <= 2; this.element.querySelector('[data-action="add"]').disabled = this.outputCount >= 5; }
+    evaluate() { const value = this.input('in'), result = {}; for (let index = 1; index <= this.outputCount; index++) result[`out${index}`] = value; this.updatePreviews(result); return result; }
+    exportState() { return { outputCount: this.outputCount }; }
+    importState(state = {}) { this.outputCount = Math.max(2, Math.min(5, state.outputCount || 2)); this.element.querySelector('.node-content').innerHTML = this.renderContent(); this.bindContentEvents(); }
 }
 
 class CanvasEngine {
@@ -119,11 +139,11 @@ class CanvasEngine {
         else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); this.deleteSelected(); }
     }
     createNode(type, x, y, options = {}) {
-        const constructors = { number: NumberNode, pi: PiNode, result: ResultNode, bifurcation: BifurcationNode };
+        const constructors = { number: NumberNode, decimal: DecimalNode, pi: PiNode, result: ResultNode, bifurcation: BifurcationNode };
         const Klass = constructors[type];
         const node = Klass ? new Klass(options.id || null, x, y, this) : new MathNode(options.id || null, type, x, y, this);
         this.nodes.set(node.id, node); this.canvas.appendChild(node.buildHTML());
-        if (options.value !== null && options.value !== undefined) { const input = node.element.querySelector('input'); if (input) input.value = options.value; }
+        if (options.state) node.importState(options.state);
         if (!options.silent) { this.calculateGraph(); this.commitHistory(); }
         return node;
     }
@@ -215,7 +235,7 @@ class CanvasEngine {
     paste() {
         if (!this.clipboard.length) { this.showToast('Nada para colar.'); return; }
         const idMap = new Map(); this.clearSelection();
-        this.clipboard.forEach(data => { const node = this.createNode(data.type, data.x + 28, data.y + 28, { value: data.value, silent: true }); idMap.set(data.oldId, node.id); this.selectedNodes.add(node); data.x += 28; data.y += 28; });
+        this.clipboard.forEach(data => { const node = this.createNode(data.type, data.x + 28, data.y + 28, { state: data.state, silent: true }); idMap.set(data.oldId, node.id); this.selectedNodes.add(node); data.x += 28; data.y += 28; });
         (this.clipboardConnections || []).forEach(c => this.connections.push({ ...c, fromNode: idMap.get(c.fromNode), toNode: idMap.get(c.toNode) }));
         this.updateSelectionUI(); this.drawLines(); this.calculateGraph(); this.commitHistory();
     }
@@ -226,7 +246,7 @@ class CanvasEngine {
     renderGroups() { const layer = document.getElementById('groups-layer'); layer.innerHTML = ''; this.cleanupGroups(); this.groups.forEach((group, index) => { const nodes = group.nodeIds.map(id => this.nodes.get(id)); const left = Math.min(...nodes.map(n => n.x)) - 20, top = Math.min(...nodes.map(n => n.y)) - 35; const right = Math.max(...nodes.map(n => n.x + n.element.offsetWidth)) + 20, bottom = Math.max(...nodes.map(n => n.y + n.element.offsetHeight)) + 20; const box = document.createElement('div'); box.className = 'group-box'; box.dataset.label = `Grupo ${index + 1}`; Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${right-left}px`, height: `${bottom-top}px` }); layer.appendChild(box); }); }
     snapshot() { return { nodes: [...this.nodes.values()].map(node => ({ id: node.id, ...node.serialize() })), connections: this.connections.map(c => ({ ...c })), groups: [...this.groups.values()].map(g => ({ id: g.id, nodeIds: [...g.nodeIds] })) }; }
     commitHistory() { if (this.isRestoring) return; const state = JSON.stringify(this.snapshot()); if (this.history[this.historyIndex] === state) return; this.history = this.history.slice(0, this.historyIndex + 1); this.history.push(state); if (this.history.length > 60) this.history.shift(); this.historyIndex = this.history.length - 1; this.updateHistoryButtons(); }
-    restore(state) { this.isRestoring = true; this.nodes.forEach(node => node.element.remove()); this.nodes.clear(); this.connections = []; this.groups.clear(); this.clearSelection(); const data = JSON.parse(state); data.nodes.forEach(node => this.createNode(node.type, node.x, node.y, { id: node.id, value: node.value, silent: true })); this.connections = data.connections; (data.groups || []).forEach(group => this.groups.set(group.id, group)); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.isRestoring = false; this.updateHistoryButtons(); }
+    restore(state) { this.isRestoring = true; this.nodes.forEach(node => node.element.remove()); this.nodes.clear(); this.connections = []; this.groups.clear(); this.clearSelection(); const data = JSON.parse(state); data.nodes.forEach(node => this.createNode(node.type, node.x, node.y, { id: node.id, state: node.state, silent: true })); this.connections = data.connections; (data.groups || []).forEach(group => this.groups.set(group.id, group)); this.renderGroups(); this.drawLines(); this.calculateGraph(); this.isRestoring = false; this.updateHistoryButtons(); }
     undo() { if (this.historyIndex <= 0) return; this.historyIndex--; this.restore(this.history[this.historyIndex]); }
     redo() { if (this.historyIndex >= this.history.length - 1) return; this.historyIndex++; this.restore(this.history[this.historyIndex]); }
     updateHistoryButtons() { document.getElementById('btn-undo').disabled = this.historyIndex <= 0; document.getElementById('btn-redo').disabled = this.historyIndex >= this.history.length - 1; }
