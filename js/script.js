@@ -1,28 +1,27 @@
 'use strict';
 
+const GRID_SIZE = 24;
+const snapToGrid = value => Math.round(value / GRID_SIZE) * GRID_SIZE;
+
 const INPUT_TYPES = new Set(['number', 'decimal', 'pi', 'euler']);
-const FLOW_TYPES = new Set(['result', 'bifurcation']);
 const GEOMETRY_TYPES = new Set([
-    'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d'
+    'result', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d'
 ]);
 
 const CATEGORY_LABELS = {
     input: 'Entrada',
     calculation: 'Cálculo',
-    geometry: 'Geometria',
-    flow: 'Fluxo'
+    geometry: 'Especiais'
 };
 
 const CATEGORY_COLORS = {
     input: '#45d8a4',
     calculation: '#8195ff',
-    geometry: '#42ced2',
-    flow: '#ffb25f'
+    geometry: '#42ced2'
 };
 
 const categoryForType = type => {
     if (INPUT_TYPES.has(type)) return 'input';
-    if (FLOW_TYPES.has(type)) return 'flow';
     if (GEOMETRY_TYPES.has(type)) return 'geometry';
     return 'calculation';
 };
@@ -33,33 +32,41 @@ const escapeAttribute = value => String(value ?? '')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
+const DRAG_BTN_CLASS = 'drag-btn group w-full min-w-0 min-h-[42px] py-[6px] pr-[36px] pl-2 flex items-center gap-2 text-[#e4ecff] bg-[#131d36]/80 border border-white/[0.08] rounded-xl cursor-grab text-left transition-all duration-[180ms] ease-out hover:translate-x-[3px] hover:bg-[#192646] hover:border-[color-mix(in_srgb,var(--palette-accent)_55%,rgba(255,255,255,0.16))] hover:shadow-[0_6px_18px_rgba(0,0,0,0.28)] active:cursor-grabbing active:translate-x-[2px] active:scale-[0.985] [&.unaffordable]:opacity-55 [&>span]:grid [&>span]:w-[28px] [&>span]:h-[28px] [&>span]:flex-[0_0_28px] [&>span]:place-items-center [&>span]:text-[var(--palette-accent)] [&>span]:bg-[color-mix(in_srgb,var(--palette-accent)_14%,transparent)] [&>span]:border [&>span]:border-[color-mix(in_srgb,var(--palette-accent)_24%,transparent)] [&>span]:rounded-lg [&>span]:text-[10px] [&>span]:font-extrabold [&>strong]:min-w-0 [&>strong]:overflow-hidden [&>strong]:text-[11px] [&>strong]:font-semibold [&>strong]:leading-[1.25] [&>strong]:text-ellipsis';
+const PORT_PREVIEW_CLASS = 'port-preview min-w-[56px] max-w-[82px] py-[5px] px-[6px] overflow-hidden text-[#d5e0ff] bg-[#080e1d]/90 border border-white/10 rounded-lg font-mono text-[11px] font-bold leading-[1.1] text-center text-ellipsis whitespace-nowrap';
+const NODE_PORT_BASE_CLASS = 'node-port absolute z-20 top-1/2 w-[14px] h-[14px] -translate-y-1/2 border-[3px] border-[#0f172a] rounded-full cursor-crosshair transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-1/2 hover:scale-[1.35]';
+const NODE_STEPPER_BTN_CLASS = 'w-6 h-6 p-0 text-[#d6dff3] bg-[#1d2a48] border border-white/15 rounded-[6px] cursor-pointer text-[14px] leading-none enabled:hover:border-[var(--node-accent)] enabled:hover:bg-[#27385f] disabled:opacity-35 disabled:cursor-not-allowed disabled:saturate-50';
+
 const inputPort = (id, port, label, acceptType = '') => {
     const acceptAttribute = acceptType ? ` data-accept-type="${escapeAttribute(acceptType)}"` : '';
+    const portTone = acceptType
+        ? 'bg-[#a68bff] shadow-[0_0_0_3px_rgba(166,139,255,0.1)]'
+        : 'bg-[#45d8a4] shadow-[0_0_0_3px_rgba(69,216,164,0.08)]';
     return `
-        <div class="node-row port-row port-row-in${acceptType ? ' port-row-restricted' : ''}">
-            <span class="node-port port-in" data-node="${id}" data-port="${port}"${acceptAttribute} title="Entrada: ${label}"></span>
-            <div class="port-info">
-                <span class="port-label">${label}</span>
-                <span class="port-preview preview-in" id="prev_${port}_${id}">—</span>
+        <div class="node-row port-row port-row-in relative min-h-[42px] flex items-center justify-start py-[5px] px-[17px] [&+.port-row]:border-t [&+.port-row]:border-[#303e5e]/35${acceptType ? ' port-row-restricted' : ''}">
+            <span class="${NODE_PORT_BASE_CLASS} port-in -left-[7px] ${portTone}" data-node="${id}" data-port="${port}"${acceptAttribute} title="Entrada: ${label}"></span>
+            <div class="port-info min-w-0 w-full flex items-center justify-start text-left gap-[7px]">
+                <span class="port-label min-w-0 flex items-center gap-1 mr-auto text-[#c8d2e7] text-[11px] font-semibold leading-[1.2]">${label}</span>
+                <span class="${PORT_PREVIEW_CLASS} preview-in" id="prev_${port}_${id}">—</span>
             </div>
         </div>`;
 };
 
 const outputPort = (id, port, label = 'Saída') => `
-    <div class="node-row port-row port-row-out">
-        <div class="port-info">
-            <span class="port-preview preview-out" id="prev_${port}_${id}">—</span>
-            <span class="port-label">${label}</span>
+    <div class="node-row port-row port-row-out relative min-h-[42px] flex items-center justify-end py-[5px] px-[17px] [&+.port-row]:border-t [&+.port-row]:border-[#303e5e]/35">
+        <div class="port-info min-w-0 w-full flex items-center justify-end text-right gap-[7px]">
+            <span class="${PORT_PREVIEW_CLASS} preview-out" id="prev_${port}_${id}">—</span>
+            <span class="port-label min-w-0 flex items-center gap-1 ml-auto text-[#c8d2e7] text-[11px] font-semibold leading-[1.2]">${label}</span>
         </div>
-        <span class="node-port port-out" data-node="${id}" data-port="${port}" title="Saída: ${label}"></span>
+        <span class="${NODE_PORT_BASE_CLASS} port-out -right-[7px] bg-[#ffb25f] shadow-[0_0_0_3px_rgba(255,178,95,0.08)]" data-node="${id}" data-port="${port}" title="Saída: ${label}"></span>
     </div>`;
 
 const selectRow = (className, label, value, options) => `
-    <div class="node-config-row">
-        <label class="node-select-field">
-            <span>${escapeAttribute(label)}</span>
-            <span class="select-control">
-                <select class="node-select ${className}" aria-label="${escapeAttribute(label)}">
+    <div class="node-config-row pt-[7px] px-[13px] pb-[9px] border-b border-[#303e5e]/50">
+        <label class="node-select-field w-full flex flex-col gap-[5px]">
+            <span class="text-[#8795b3] text-[8px] font-extrabold tracking-[0.07em] uppercase">${escapeAttribute(label)}</span>
+            <span class="select-control relative block">
+                <select class="node-select ${className} w-full h-[34px] py-[6px] pr-[29px] pl-[9px] appearance-none text-[#eef3ff] bg-[#0b1323] border border-[#35476b] rounded-lg outline-none cursor-pointer text-[11px] font-semibold hover:border-[#4a5d87] focus:border-[var(--node-accent)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--node-accent)_14%,transparent)] [&>option]:text-[#eef3ff] [&>option]:bg-[#10192b]" aria-label="${escapeAttribute(label)}">
                     ${options.map(option => `<option value="${escapeAttribute(option.value)}"${option.value === value ? ' selected' : ''}>${escapeAttribute(option.label)}</option>`).join('')}
                 </select>
             </span>
@@ -83,19 +90,19 @@ class NodeComponent {
 
     buildHTML() {
         this.element = document.createElement('article');
-        this.element.className = `node node-${this.type} node-category-${this.category()}`;
+        this.element.className = `node node-${this.type} node-category-${this.category()} absolute z-10 w-[218px] max-[520px]:w-[198px] overflow-visible select-none bg-[linear-gradient(160deg,#17233d_0%,#0e1628_100%)] border border-white/10 border-t-[3px] border-t-[var(--node-accent)] rounded-[14px] shadow-[0_16px_36px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)] transition-[border-color,box-shadow,transform] duration-150 ease-out hover:border-r-white/20 hover:border-b-white/20 hover:border-l-white/20 [&.selected]:border-[var(--node-accent)] [&.selected]:shadow-[0_0_0_3px_color-mix(in_srgb,var(--node-accent)_22%,transparent),0_20px_48px_rgba(0,0,0,0.55)] [&.ghost-mode]:fixed [&.ghost-mode]:z-[999] [&.ghost-mode]:opacity-90 [&.ghost-mode]:pointer-events-none [&.ghost-mode]:-translate-x-1/2 [&.ghost-mode]:-translate-y-1/2 [&.ghost-mode]:scale-95 [&.ghost-mode]:origin-center [&.ghost-mode]:shadow-[0_24px_60px_rgba(0,0,0,0.6)]`;
         this.element.id = this.id;
         this.element.style.left = `${this.x}px`;
         this.element.style.top = `${this.y}px`;
         this.element.innerHTML = `
-            <header class="node-header">
-                <div class="node-heading">
-                    <span class="node-category">${CATEGORY_LABELS[this.category()]}</span>
-                    <strong>${this.title()}</strong>
+            <header class="node-header min-h-[48px] py-2 pr-[11px] pl-[13px] flex items-center justify-between gap-2 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--node-accent)_10%,transparent),transparent_68%)] border-b border-white/[0.07] rounded-t-[11px] cursor-grab active:cursor-grabbing">
+                <div class="node-heading min-w-0 flex flex-col gap-[2px]">
+                    <span class="node-category text-[var(--node-accent)] text-[7.5px] font-extrabold tracking-[0.14em] uppercase">${CATEGORY_LABELS[this.category()]}</span>
+                    <strong class="overflow-hidden text-[#f4f7ff] text-[12px] font-bold tracking-[-0.01em] text-ellipsis whitespace-nowrap">${this.title()}</strong>
                 </div>
-                <span class="node-grip" aria-hidden="true">⠿</span>
+                <span class="node-grip text-[#647494] text-[14px] tracking-[1px]" aria-hidden="true">⠿</span>
             </header>
-            <div class="node-content">${this.renderContent()}</div>`;
+            <div class="node-content pt-1 [&>.node-row:last-child]:mb-[5px]">${this.renderContent()}</div>`;
 
         this.element.querySelector('.node-header').addEventListener('mousedown', event => this.engine.startNodeDrag(event, this));
         this.element.addEventListener('mousedown', event => {
@@ -165,26 +172,26 @@ class NumberNode extends NodeComponent {
             const port = `out${index + 1}`;
             const value = this.values[index] ?? '0';
             return `
-                <div class="node-row number-row">
-                    <label class="number-field">
+                <div class="node-row number-row relative min-h-[61px] grid grid-cols-2 gap-2 py-[7px] pr-[17px] pl-[13px] [&+.number-row]:border-t [&+.number-row]:border-[#303e5e]/40">
+                    <label class="number-field min-w-0 flex flex-col gap-[5px] text-[#8795b3] text-[8px] font-extrabold tracking-[0.06em] uppercase">
                         <span>Valor ${index + 1}</span>
-                        <input class="node-number-input" type="text" inputmode="${this.type === 'decimal' ? 'decimal' : 'numeric'}" value="${escapeAttribute(value)}" data-index="${index}" aria-label="Valor ${index + 1}" autocomplete="off" spellcheck="false">
+                        <input class="node-number-input w-full h-9 py-[7px] px-[9px] text-white bg-[#0b1323] border border-[#35476b] rounded-[9px] outline-none text-[12px] text-left focus:border-[var(--node-accent)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--node-accent)_14%,transparent)] read-only:cursor-default read-only:text-[#5df2a0]" type="text" inputmode="${this.type === 'decimal' ? 'decimal' : 'numeric'}" value="${escapeAttribute(value)}" data-index="${index}" aria-label="Valor ${index + 1}" autocomplete="off" spellcheck="false">
                     </label>
-                    <div class="number-output">
+                    <div class="number-output min-w-0 flex flex-col gap-[5px] text-[#8795b3] text-[8px] font-extrabold tracking-[0.06em] uppercase">
                         <span>Saída ${index + 1}</span>
-                        <span class="port-preview preview-out" id="prev_${port}_${this.id}">0</span>
+                        <span class="${PORT_PREVIEW_CLASS} preview-out w-full min-w-0 max-w-none h-9 grid place-items-center py-[6px] px-2" id="prev_${port}_${this.id}">0</span>
                     </div>
-                    <span class="node-port port-out" data-node="${this.id}" data-port="${port}" title="Saída ${index + 1}"></span>
+                    <span class="${NODE_PORT_BASE_CLASS} port-out -right-[7px] bg-[#ffb25f] shadow-[0_0_0_3px_rgba(255,178,95,0.08)]" data-node="${this.id}" data-port="${port}" title="Saída ${index + 1}"></span>
                 </div>`;
         }).join('');
 
         return `${rows}
-            <div class="node-footer">
-                <small>Quantidade de valores</small>
-                <div class="node-stepper">
-                    <button type="button" data-action="remove" aria-label="Remover valor">−</button>
-                    <output>${this.outputCount}</output>
-                    <button type="button" data-action="add" aria-label="Adicionar valor">+</button>
+            <div class="node-footer min-h-[44px] mt-1 pt-[7px] pr-[10px] pb-2 pl-[13px] flex items-center justify-between gap-3 bg-[#060a13]/[0.18] border-t border-[#303e5e]/65 rounded-b-[13px]">
+                <small class="text-[#8d9bb8] text-[9px] font-semibold">Quantidade de valores</small>
+                <div class="node-stepper flex items-center gap-[5px]">
+                    <button class="${NODE_STEPPER_BTN_CLASS}" type="button" data-action="remove" aria-label="Remover valor">−</button>
+                    <output class="min-w-[14px] text-[#afbee0] text-[10px] font-bold text-center">${this.outputCount}</output>
+                    <button class="${NODE_STEPPER_BTN_CLASS}" type="button" data-action="add" aria-label="Adicionar valor">+</button>
                 </div>
             </div>`;
     }
@@ -328,12 +335,12 @@ class OperationNode extends NodeComponent {
         return selectRow('operation-select', 'Tipo de operação', this.operationType, this.operationOptions())
             + inputs
             + outputPort(this.id, 'out', 'Resultado')
-            + `<div class="node-footer">
-                <small>Quantidade de entradas</small>
-                <div class="node-stepper">
-                    <button type="button" data-action="remove-input" aria-label="Remover entrada">−</button>
-                    <output>${this.inputCount}</output>
-                    <button type="button" data-action="add-input" aria-label="Adicionar entrada">+</button>
+            + `<div class="node-footer min-h-[44px] mt-1 pt-[7px] pr-[10px] pb-2 pl-[13px] flex items-center justify-between gap-3 bg-[#060a13]/[0.18] border-t border-[#303e5e]/65 rounded-b-[13px]">
+                <small class="text-[#8d9bb8] text-[9px] font-semibold">Quantidade de entradas</small>
+                <div class="node-stepper flex items-center gap-[5px]">
+                    <button class="${NODE_STEPPER_BTN_CLASS}" type="button" data-action="remove-input" aria-label="Remover entrada">−</button>
+                    <output class="min-w-[14px] text-[#afbee0] text-[10px] font-bold text-center">${this.inputCount}</output>
+                    <button class="${NODE_STEPPER_BTN_CLASS}" type="button" data-action="add-input" aria-label="Adicionar entrada">+</button>
                 </div>
             </div>`;
     }
@@ -780,12 +787,12 @@ class ResultNode extends NodeComponent {
     title() { return 'Resultado'; }
     renderContent() {
         return `
-            <div class="node-row result-row">
-                <span class="node-port port-in" data-node="${this.id}" data-port="in" title="Entrada do resultado"></span>
-                <span class="port-preview preview-in" id="prev_in_${this.id}">—</span>
-                <strong class="res-display">0</strong>
-                <span class="port-preview preview-out" id="prev_out_${this.id}">—</span>
-                <span class="node-port port-out" data-node="${this.id}" data-port="out" title="Saída do resultado"></span>
+            <div class="node-row result-row relative min-h-[68px] grid grid-cols-[56px_minmax(0,1fr)_56px] items-center gap-[6px] py-2 px-[17px]">
+                <span class="${NODE_PORT_BASE_CLASS} port-in -left-[7px] bg-[#45d8a4] shadow-[0_0_0_3px_rgba(69,216,164,0.08)]" data-node="${this.id}" data-port="in" title="Entrada do resultado"></span>
+                <span class="${PORT_PREVIEW_CLASS} preview-in" id="prev_in_${this.id}">—</span>
+                <strong class="res-display min-w-0 overflow-hidden text-center text-ellipsis text-[#ffd089] text-[17px] font-extrabold">0</strong>
+                <span class="${PORT_PREVIEW_CLASS} preview-out" id="prev_out_${this.id}">—</span>
+                <span class="${NODE_PORT_BASE_CLASS} port-out -right-[7px] bg-[#ffb25f] shadow-[0_0_0_3px_rgba(255,178,95,0.08)]" data-node="${this.id}" data-port="out" title="Saída do resultado"></span>
             </div>`;
     }
     evaluate() {
@@ -793,67 +800,6 @@ class ResultNode extends NodeComponent {
         this.element.querySelector('.res-display').textContent = this.format(value);
         this.updatePreviews({ out: value });
         return { out: value };
-    }
-}
-
-class BifurcationNode extends NodeComponent {
-    constructor(id, x, y, engine) {
-        super(id, 'bifurcation', x, y, engine);
-        this.outputCount = 2;
-    }
-    title() { return 'Bifurcação'; }
-    renderContent() {
-        const outputs = Array.from({ length: this.outputCount }, (_, index) => outputPort(this.id, `out${index + 1}`, `Saída ${String.fromCharCode(65 + index)}`)).join('');
-        return `${inputPort(this.id, 'in', 'Entrada principal')}${outputs}
-            <div class="node-footer">
-                <small>Quantidade de saídas</small>
-                <div class="node-stepper">
-                    <button type="button" data-action="remove" aria-label="Remover saída">−</button>
-                    <output>${this.outputCount}</output>
-                    <button type="button" data-action="add" aria-label="Adicionar saída">+</button>
-                </div>
-            </div>`;
-    }
-    bindContentEvents() {
-        this.element.querySelector('[data-action="remove"]')?.addEventListener('click', event => {
-            event.stopPropagation();
-            this.resizeOutputs(this.outputCount - 1);
-        });
-        this.element.querySelector('[data-action="add"]')?.addEventListener('click', event => {
-            event.stopPropagation();
-            this.resizeOutputs(this.outputCount + 1);
-        });
-        this.updateStepper();
-    }
-    resizeOutputs(count, silent = false) {
-        const next = Math.max(2, Math.min(4, count));
-        if (next === this.outputCount) return;
-        if (next < this.outputCount) {
-            this.engine.connections = this.engine.connections.filter(connection => connection.fromNode !== this.id || Number(connection.fromPort.replace('out', '')) <= next);
-        }
-        this.outputCount = next;
-        this.element.querySelector('.node-content').innerHTML = this.renderContent();
-        this.bindContentEvents();
-        this.engine.drawLines();
-        this.engine.calculateGraph();
-        if (!silent) this.engine.commitHistory();
-    }
-    updateStepper() {
-        this.element.querySelector('[data-action="remove"]').disabled = this.outputCount <= 2;
-        this.element.querySelector('[data-action="add"]').disabled = this.outputCount >= 4;
-    }
-    evaluate() {
-        const value = this.input('in');
-        const result = {};
-        for (let index = 1; index <= this.outputCount; index += 1) result[`out${index}`] = value;
-        this.updatePreviews(result);
-        return result;
-    }
-    exportState() { return { outputCount: this.outputCount }; }
-    importState(state = {}) {
-        this.outputCount = Math.max(2, Math.min(4, Number(state.outputCount) || 2));
-        this.element.querySelector('.node-content').innerHTML = this.renderContent();
-        this.bindContentEvents();
     }
 }
 
@@ -883,6 +829,7 @@ class CanvasEngine {
         this.pasteOffset = 0;
 
         this.initPalette();
+        this.initTabbar();
         this.bindEvents();
         this.applyTransform();
         this.updateSelectionUI();
@@ -893,10 +840,11 @@ class CanvasEngine {
         const buttons = [...document.querySelectorAll('.component-section:not(.favorites-section) .drag-btn')];
         buttons.forEach(button => {
             const type = button.dataset.type;
+            button.className = DRAG_BTN_CLASS;
             this.paletteMeta.set(type, { html: button.innerHTML, label: button.textContent.trim() });
 
             const wrapper = document.createElement('div');
-            wrapper.className = 'node-option';
+            wrapper.className = 'node-option relative block';
             button.parentNode.insertBefore(wrapper, button);
             wrapper.appendChild(button);
             wrapper.appendChild(this.createFavoriteButton(type));
@@ -914,7 +862,7 @@ class CanvasEngine {
 
     createFavoriteButton(type) {
         const button = document.createElement('button');
-        button.className = 'favorite-btn';
+        button.className = 'favorite-btn absolute z-[2] top-1/2 right-[7px] w-[27px] h-[27px] min-h-0 p-0 text-[#71809f] bg-transparent border border-transparent rounded-lg cursor-pointer text-[15px] -translate-y-1/2 transition-all duration-[180ms] ease-out hover:text-[#ffd15c] hover:border-[#ffd15c]/50 hover:bg-[#ffd15c]/[0.08] [&.is-favorite]:text-[#ffd15c] [&.is-favorite]:border-[#ffd15c]/50 [&.is-favorite]:bg-[#ffd15c]/[0.08]';
         button.type = 'button';
         button.dataset.type = type;
         button.innerHTML = '<span aria-hidden="true">☆</span>';
@@ -950,9 +898,9 @@ class CanvasEngine {
             const meta = this.paletteMeta.get(type);
             if (!meta) return;
             const wrapper = document.createElement('div');
-            wrapper.className = 'node-option';
+            wrapper.className = 'node-option relative block';
             const dragButton = document.createElement('button');
-            dragButton.className = 'drag-btn';
+            dragButton.className = DRAG_BTN_CLASS;
             dragButton.type = 'button';
             dragButton.dataset.type = type;
             dragButton.innerHTML = meta.html;
@@ -1014,8 +962,8 @@ class CanvasEngine {
         };
         Object.entries(actions).forEach(([id, handler]) => document.getElementById(id)?.addEventListener('click', handler));
 
-        document.getElementById('actionMenuToggle').addEventListener('click', () => this.toggleActionMenu());
-        document.getElementById('sidebarToggle').addEventListener('click', () => this.toggleSidebar());
+        document.getElementById('actionMenuToggle')?.addEventListener('click', () => this.toggleActionMenu());
+        document.getElementById('sidebarToggle')?.addEventListener('click', () => this.toggleSidebar());
 
         window.addEventListener('resize', () => {
             this.drawLines();
@@ -1025,18 +973,60 @@ class CanvasEngine {
     }
 
     toggleActionMenu(force) {
+        if (!this.actionMenu) return;
         const collapsed = typeof force === 'boolean' ? !force : !this.actionMenu.classList.contains('collapsed');
         this.actionMenu.classList.toggle('collapsed', collapsed);
         const toggle = document.getElementById('actionMenuToggle');
+        if (!toggle) return;
         toggle.textContent = collapsed ? '⌄' : '⌃';
         toggle.setAttribute('aria-expanded', String(!collapsed));
         toggle.setAttribute('aria-label', collapsed ? 'Mostrar ações do fluxo' : 'Ocultar ações do fluxo');
     }
 
+    initTabbar() {
+        this.activeTab = null;
+        this.tabbarPanel = document.getElementById('tabbarPanel');
+        this.tabbarPanelTitle = document.getElementById('tabbarPanelTitle');
+        const tabButtons = document.querySelectorAll('#tabbar .tab-btn');
+        const tabPanels = document.querySelectorAll('#tabbarPanel [data-tab-panel]');
+        if (!this.tabbarPanel || !tabButtons.length) return;
+
+        const openTab = tabName => {
+            if (this.activeTab === tabName) {
+                this.closeTabbar();
+                return;
+            }
+            this.activeTab = tabName;
+            this.tabbarPanel.classList.remove('hidden');
+            tabButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabName));
+            tabPanels.forEach(panel => {
+                const match = panel.dataset.tabPanel === tabName;
+                panel.classList.toggle('hidden', !match);
+                if (match) panel.hidden = false;
+            });
+            const activeBtn = [...tabButtons].find(btn => btn.dataset.tab === tabName);
+            if (this.tabbarPanelTitle && activeBtn) this.tabbarPanelTitle.textContent = activeBtn.textContent.trim();
+        };
+
+        this.closeTabbar = () => {
+            this.activeTab = null;
+            this.tabbarPanel.classList.add('hidden');
+            tabButtons.forEach(btn => btn.classList.remove('active'));
+        };
+
+        tabButtons.forEach(btn => btn.addEventListener('click', () => openTab(btn.dataset.tab)));
+        document.getElementById('tabbarClose')?.addEventListener('click', () => this.closeTabbar());
+        this.workspace.addEventListener('mousedown', event => {
+            if (this.activeTab && !event.target.closest('#tabbarDock')) this.closeTabbar();
+        });
+    }
+
     toggleSidebar(force) {
+        if (!this.sidebar) return;
         const open = typeof force === 'boolean' ? force : !this.sidebar.classList.contains('open');
         this.sidebar.classList.toggle('open', open);
         const toggle = document.getElementById('sidebarToggle');
+        if (!toggle) return;
         toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', open ? 'Fechar biblioteca de nós' : 'Abrir biblioteca de nós');
     }
@@ -1065,7 +1055,6 @@ class CanvasEngine {
             perimeter: PerimeterNode,
             volume: VolumeNode,
             result: ResultNode,
-            bifurcation: BifurcationNode,
             distance2d: DistanceNode
         };
         const unaryTypes = new Set([
@@ -1107,22 +1096,33 @@ class CanvasEngine {
     updateSelectionUI() {
         this.nodes.forEach(node => node.element.classList.toggle('selected', this.selectedNodes.has(node)));
         const count = this.selectedNodes.size;
-        document.getElementById('selectionStatus').textContent = count
-            ? `${count} nó${count > 1 ? 's' : ''} selecionado${count > 1 ? 's' : ''}`
-            : 'Nenhum nó selecionado';
-        document.getElementById('btn-copy').disabled = count === 0;
-        document.getElementById('btn-cut').disabled = count === 0;
-        document.getElementById('btn-delete').disabled = count === 0;
-        document.getElementById('btn-paste').disabled = !this.clipboard?.nodes?.length;
+        const status = document.getElementById('selectionStatus');
+        if (status) {
+            status.textContent = count
+                ? `${count} nó${count > 1 ? 's' : ''} selecionado${count > 1 ? 's' : ''}`
+                : 'Nenhum nó selecionado';
+        }
+        const copyBtn = document.getElementById('btn-copy');
+        const cutBtn = document.getElementById('btn-cut');
+        const deleteBtn = document.getElementById('btn-delete');
+        const pasteBtn = document.getElementById('btn-paste');
+        if (copyBtn) copyBtn.disabled = count === 0;
+        if (cutBtn) cutBtn.disabled = count === 0;
+        if (deleteBtn) deleteBtn.disabled = count === 0;
+        if (pasteBtn) pasteBtn.disabled = !this.clipboard?.nodes?.length;
     }
 
     applyTransform() {
         this.canvas.style.transform = `translate(${this.pan.x}px, ${this.pan.y}px) scale(${this.scale})`;
-        document.getElementById('zoomLabel').textContent = `${Math.round(this.scale * 100)}%`;
-        document.getElementById('btn-zoom-out').disabled = this.scale <= .5;
-        document.getElementById('btn-zoom-in').disabled = this.scale >= 1.5;
+        const zoomLabel = document.getElementById('zoomLabel');
+        const zoomOutBtn = document.getElementById('btn-zoom-out');
+        const zoomInBtn = document.getElementById('btn-zoom-in');
+        const zoomRangeBar = document.querySelector('.zoom-range span');
+        if (zoomLabel) zoomLabel.textContent = `${Math.round(this.scale * 100)}%`;
+        if (zoomOutBtn) zoomOutBtn.disabled = this.scale <= .5;
+        if (zoomInBtn) zoomInBtn.disabled = this.scale >= 1.5;
         const progress = Math.round((this.scale - .5) * 100);
-        document.querySelector('.zoom-range span').style.width = `${progress}%`;
+        if (zoomRangeBar) zoomRangeBar.style.width = `${progress}%`;
     }
 
     zoomBy(delta, clientX, clientY) {
@@ -1221,17 +1221,23 @@ class CanvasEngine {
         const start = { x: event.clientX, y: event.clientY };
         let changed = false;
         const move = current => {
-            const dx = (current.clientX - start.x) / this.scale;
-            const dy = (current.clientY - start.y) / this.scale;
-            changed ||= Math.abs(dx) + Math.abs(dy) > 1;
+            const rawDx = (current.clientX - start.x) / this.scale;
+            const rawDy = (current.clientY - start.y) / this.scale;
+            const free = current.altKey;
+            const snappedDx = free ? rawDx : snapToGrid(initial[0].x + rawDx) - initial[0].x;
+            const snappedDy = free ? rawDy : snapToGrid(initial[0].y + rawDy) - initial[0].y;
+            changed ||= Math.abs(snappedDx) + Math.abs(snappedDy) > 1;
             initial.forEach(item => {
-                item.node.x = item.x + dx;
-                item.node.y = item.y + dy;
+                item.node.x = free ? item.x + rawDx : snapToGrid(item.x + snappedDx);
+                item.node.y = free ? item.y + rawDy : snapToGrid(item.y + snappedDy);
                 item.node.element.style.left = `${item.node.x}px`;
                 item.node.element.style.top = `${item.node.y}px`;
             });
             routes.forEach(route => {
-                route.connection.waypoints = route.points.map(point => ({ x: point.x + dx, y: point.y + dy }));
+                route.connection.waypoints = route.points.map(point => ({
+                    x: free ? point.x + rawDx : snapToGrid(point.x + snappedDx),
+                    y: free ? point.y + rawDy : snapToGrid(point.y + snappedDy)
+                }));
             });
             this.drawLines();
         };
@@ -1251,6 +1257,7 @@ class CanvasEngine {
         const ghost = previewNode.buildHTML();
         ghost.classList.add('ghost-mode');
         document.body.appendChild(ghost);
+        this.closeTabbar?.();
         const move = current => {
             ghost.style.left = `${current.clientX}px`;
             ghost.style.top = `${current.clientY}px`;
@@ -1265,7 +1272,9 @@ class CanvasEngine {
             const rect = this.workspace.getBoundingClientRect();
             if (current.clientX < rect.left || current.clientX > rect.right || current.clientY < rect.top || current.clientY > rect.bottom) return;
             const point = this.clientToCanvas(current.clientX, current.clientY);
-            this.createNode(type, point.x - previewWidth / 2, point.y - previewHeight / 2, { silent: true });
+            const x = current.altKey ? point.x - previewWidth / 2 : snapToGrid(point.x - previewWidth / 2);
+            const y = current.altKey ? point.y - previewHeight / 2 : snapToGrid(point.y - previewHeight / 2);
+            this.createNode(type, x, y, { silent: true });
             this.calculateGraph();
             this.commitHistory();
             if (window.innerWidth <= 900) this.toggleSidebar(false);
@@ -1292,9 +1301,15 @@ class CanvasEngine {
     }
 
     curve(start, end) {
-        const direction = end.x >= start.x ? 1 : -1;
-        const bend = Math.max(55, Math.abs(end.x - start.x) * .42);
-        return `M ${start.x} ${start.y} C ${start.x + bend * direction} ${start.y}, ${end.x - bend * direction} ${end.y}, ${end.x} ${end.y}`;
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        if (dx >= 0 && Math.abs(dy) < 1.5) {
+            return `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
+        }
+        const tangent = dx >= 0
+            ? Math.max(48, Math.min(200, dx * 0.5))
+            : Math.max(85, Math.min(240, Math.abs(dx) * 0.42 + Math.abs(dy) * 0.25));
+        return `M ${start.x} ${start.y} C ${start.x + tangent} ${start.y}, ${end.x - tangent} ${end.y}, ${end.x} ${end.y}`;
     }
 
     routePath(points) {
@@ -1318,8 +1333,11 @@ class CanvasEngine {
         event.preventDefault();
         event.stopPropagation();
         const source = event.target;
+        const sourceNode = this.nodes.get(source.dataset.node);
+        const wireColor = sourceNode ? CATEGORY_COLORS[sourceNode.category()] : '#8ea2ff';
         const temp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         temp.classList.add('connection-temp');
+        temp.style.setProperty('--wire-color', wireColor);
         this.svg.appendChild(temp);
         const start = this.portPoint(source);
         const move = current => {
@@ -1430,7 +1448,8 @@ class CanvasEngine {
     addWaypoint(connectionId, clientX, clientY) {
         const connection = this.connections.find(item => this.normalizeConnection(item).id === connectionId);
         if (!connection) return;
-        const point = this.clientToCanvas(clientX, clientY);
+        const rawPoint = this.clientToCanvas(clientX, clientY);
+        const point = { x: snapToGrid(rawPoint.x), y: snapToGrid(rawPoint.y) };
         const points = this.connectionPoints(connection);
         if (!points) return;
         let segmentIndex = 0;
@@ -1461,8 +1480,10 @@ class CanvasEngine {
         const move = current => {
             const dx = (current.clientX - start.x) / this.scale;
             const dy = (current.clientY - start.y) / this.scale;
-            changed ||= Math.abs(dx) + Math.abs(dy) > 1;
-            connection.waypoints[index] = { x: initial.x + dx, y: initial.y + dy };
+            const nextX = current.altKey ? initial.x + dx : snapToGrid(initial.x + dx);
+            const nextY = current.altKey ? initial.y + dy : snapToGrid(initial.y + dy);
+            changed ||= Math.abs(nextX - initial.x) + Math.abs(nextY - initial.y) > 1;
+            connection.waypoints[index] = { x: nextX, y: nextY };
             this.drawLines();
         };
         const up = () => {
@@ -1493,11 +1514,8 @@ class CanvasEngine {
             const points = this.connectionPoints(connection);
             if (!points) return;
             const pathData = this.routePath(points);
-
-            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.classList.add('connection');
-            path.setAttribute('d', pathData);
-            this.svg.appendChild(path);
+            const sourceNode = this.nodes.get(connection.fromNode);
+            const wireColor = sourceNode ? CATEGORY_COLORS[sourceNode.category()] : '#7a91cc';
 
             const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             hitArea.classList.add('connection-hit');
@@ -1505,14 +1523,21 @@ class CanvasEngine {
             hitArea.setAttribute('d', pathData);
             this.svg.appendChild(hitArea);
 
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.classList.add('connection');
+            path.style.setProperty('--wire-color', wireColor);
+            path.setAttribute('d', pathData);
+            this.svg.appendChild(path);
+
             connection.waypoints.forEach((point, index) => {
                 const handle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
                 handle.classList.add('connection-waypoint');
+                handle.style.setProperty('--wire-color', wireColor);
                 handle.dataset.connectionId = connection.id;
                 handle.dataset.index = index;
                 handle.setAttribute('cx', point.x);
                 handle.setAttribute('cy', point.y);
-                handle.setAttribute('r', 6);
+                handle.setAttribute('r', 5.5);
                 this.svg.appendChild(handle);
             });
         });
@@ -1856,8 +1881,10 @@ class CanvasEngine {
     }
 
     updateHistoryButtons() {
-        document.getElementById('btn-undo').disabled = this.historyIndex <= 0;
-        document.getElementById('btn-redo').disabled = this.historyIndex >= this.history.length - 1;
+        const undoBtn = document.getElementById('btn-undo');
+        const redoBtn = document.getElementById('btn-redo');
+        if (undoBtn) undoBtn.disabled = this.historyIndex <= 0;
+        if (redoBtn) redoBtn.disabled = this.historyIndex >= this.history.length - 1;
     }
 
     showToast(message) {
