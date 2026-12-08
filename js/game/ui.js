@@ -1,0 +1,514 @@
+'use strict';
+
+(() => {
+    const app = window.app;
+    const cfg = window.GameConfig;
+    const state = window.GameState;
+    const { game } = state;
+
+    /* ---------- Contadores Padrão de Jogos (Superior Esquerdo) ---------- */
+    const topLeftHud = document.createElement('div');
+    topLeftHud.className = 'fixed top-3 left-3 z-30 flex flex-col gap-1.5 min-w-[205px]';
+    topLeftHud.innerHTML = `
+        <div class="brand flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="brand-mark grid w-6 h-6 flex-[0_0_24px] place-items-center rounded bg-[#232d42] border border-[#3a4866] text-[12px] font-extrabold text-[#f59e0b]" aria-hidden="true">N</span>
+                <div class="flex min-w-0 flex-col leading-none">
+                    <strong class="text-[12px] font-bold tracking-tight text-[#e6edf8]">Node Tycoon</strong>
+                    <small class="text-[#7c8ba8] text-[9px] truncate mt-0.5">Fábrica de fórmulas</small>
+                </div>
+            </div>
+            <span id="brandTierBadge" class="py-0.5 px-1.5 rounded bg-[#f59e0b]/15 border border-[#f59e0b]/40 text-[#fbbf24] text-[9px] font-mono font-bold uppercase">T1</span>
+        </div>
+        <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
+            <div class="flex items-center gap-2">
+                <span class="grid w-6 h-6 place-items-center rounded bg-[#34d399]/15 border border-[#34d399]/35 text-[#34d399]">${heroIcon('banknotes', 'w-3.5 h-3.5')}</span>
+                <strong id="gameMoney" class="font-mono text-[14px] font-bold text-[#e6edf8] tabular-nums">$ 0</strong>
+            </div>
+            <small id="gameIncome" class="font-mono text-[10px] text-[#34d399] tabular-nums">+ $ 0/c</small>
+        </div>
+        <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
+            <div class="flex items-center gap-2">
+                <span class="grid w-6 h-6 place-items-center rounded bg-[#38bdf8]/15 border border-[#38bdf8]/35 text-[#38bdf8]">${heroIcon('gem', 'w-3.5 h-3.5')}</span>
+                <strong id="gameGems" class="font-mono text-[14px] font-bold text-[#38bdf8] tabular-nums">0</strong>
+            </div>
+            <small id="gameGemChance" class="font-mono text-[10px] text-[#7c8ba8] tabular-nums">15% drop</small>
+        </div>`;
+    document.getElementById('workspace').appendChild(topLeftHud);
+
+    /* ---------- Barra Vertical de Ícones (Direita Superior — Heroicons) ---------- */
+    const rightRail = document.createElement('div');
+    rightRail.className = 'fixed top-3 right-3 z-30 flex flex-col gap-1.5 p-1 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_10px_28px_rgba(0,0,0,0.5)]';
+    const railBtnClass = 'relative w-9 h-9 grid place-items-center rounded bg-[#1b2233] border border-[#2b354b] text-[#9fb0d3] hover:text-white hover:border-[#415173] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+    rightRail.innerHTML = `
+        <button id="btnOpenOrders" class="${railBtnClass} [&.active]:border-[#34d399] [&.active]:text-[#34d399] [&.active]:bg-[#34d399]/10" type="button" title="Pedidos de Fórmulas">
+            ${heroIcon('clipboard', 'w-[18px] h-[18px]')}
+            <span id="ordersBadge" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#f59e0b] shadow-[0_0_6px_#f59e0b]"></span>
+        </button>
+        <button id="btnOpenQuests" class="${railBtnClass} [&.active]:border-[#f59e0b] [&.active]:text-[#f59e0b] [&.active]:bg-[#f59e0b]/10" type="button" title="Quests (Gemas)">
+            ${heroIcon('trophy', 'w-[18px] h-[18px]')}
+            <span id="questsBadge" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#34d399] shadow-[0_0_6px_#34d399]"></span>
+        </button>
+        <button id="btnOpenUpgrades" class="${railBtnClass} [&.active]:border-[#60a5fa] [&.active]:text-[#60a5fa] [&.active]:bg-[#60a5fa]/10" type="button" title="Aprimoramentos">
+            ${heroIcon('arrowUp', 'w-[18px] h-[18px]')}
+        </button>
+        <button id="btnOpenPrestige" class="${railBtnClass} [&.active]:border-[#e879f9] [&.active]:text-[#e879f9] [&.active]:bg-[#e879f9]/10" type="button" title="Prestígio">
+            ${heroIcon('sparkles', 'w-[18px] h-[18px]')}
+            <span id="prestigeBadge" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#e879f9] shadow-[0_0_6px_#e879f9]"></span>
+        </button>
+        <div class="h-px bg-[#283248] my-0.5"></div>
+        <button id="gameOverclock" class="${railBtnClass} text-[#c084fc]" type="button" title="Overclock (2× Produção por 10s)">
+            ${heroIcon('bolt', 'w-[18px] h-[18px]')}
+            <small id="gameOverclockStatus" class="absolute -bottom-1 right-0.5 px-1 rounded bg-[#111622] border border-[#2c364d] font-mono text-[8px] text-[#f59e0b] font-bold">2×</small>
+        </button>
+        <button id="gameTierBtn" class="${railBtnClass} text-[#34d399]" type="button" title="Desbloquear próximo Tier">
+            ${heroIcon('lockOpen', 'w-[18px] h-[18px]')}
+            <small id="gameTierCost" class="absolute -bottom-1 right-0.5 px-1 rounded bg-[#111622] border border-[#2c364d] font-mono text-[8px] text-[#34d399] font-bold">T2</small>
+        </button>`;
+    document.getElementById('workspace').appendChild(rightRail);
+
+    /* ---------- Controles de Zoom & Excluir (Inferior Direito) ---------- */
+    const bottomRightDock = document.createElement('div');
+    bottomRightDock.className = 'fixed bottom-3 right-3 z-30 flex items-center gap-1 p-1 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_8px_24px_rgba(0,0,0,0.5)]';
+    bottomRightDock.innerHTML = `
+        <button id="utilDelete" class="hidden items-center gap-1 h-7 px-2 rounded bg-[#ff7280]/15 border border-[#ff7280]/40 text-[#ff9da7] text-[10.5px] font-mono font-bold cursor-pointer hover:bg-[#ff7280]/25 hover:text-white" type="button" title="Excluir selecionados (Delete)"></button>
+        <button id="utilZoomOut" class="w-7 h-7 grid place-items-center rounded bg-[#1b2233] border border-[#2b354b] text-[#cbd5f5] hover:border-[#415173] cursor-pointer" type="button" aria-label="Diminuir zoom">${heroIcon('minus', 'w-3.5 h-3.5')}</button>
+        <button id="utilZoomReset" class="h-7 px-2 rounded bg-[#1b2233] border border-[#2b354b] text-[#e6edf8] hover:border-[#415173] cursor-pointer font-mono text-[10.5px] font-bold tabular-nums" type="button" title="Resetar zoom para 100%">100%</button>
+        <button id="utilZoomIn" class="w-7 h-7 grid place-items-center rounded bg-[#1b2233] border border-[#2b354b] text-[#cbd5f5] hover:border-[#415173] cursor-pointer" type="button" aria-label="Aumentar zoom">${heroIcon('plus', 'w-3.5 h-3.5')}</button>`;
+    document.getElementById('workspace').appendChild(bottomRightDock);
+
+    /* ---------- Menu Lateral Direito ---------- */
+    const drawer = document.createElement('aside');
+    drawer.id = 'gameDrawer';
+    drawer.className = 'fixed top-3 bottom-3 right-[60px] z-[130] w-[min(390px,calc(100vw-74px))] flex flex-col rounded-md bg-[#151b28]/95 border border-[#2d3850] shadow-[0_20px_50px_rgba(0,0,0,0.75)] text-[#e6edf8] translate-x-[calc(100%+72px)] transition-transform duration-200 ease-out';
+    drawer.setAttribute('aria-label', 'Menu do jogo');
+    drawer.innerHTML = `
+        <div class="flex items-center justify-between gap-2 py-2.5 px-3.5 border-b border-[#252f45] bg-[#192030] rounded-t-md">
+            <h2 id="gameDrawerTitle" class="flex items-center gap-2 text-[13px] font-bold tracking-wide text-[#e6edf8]"></h2>
+            <button id="gameDrawerClose" type="button" aria-label="Fechar menu" class="w-6 h-6 grid place-items-center rounded bg-[#212a3e] border border-[#323f5c] text-[#8b9bb8] hover:text-white cursor-pointer">${heroIcon('xMark', 'w-3.5 h-3.5')}</button>
+        </div>
+        <div id="gameDrawerBody" class="p-3 flex-1 overflow-y-auto divide-y divide-[#232c3f]"></div>`;
+    document.body.appendChild(drawer);
+
+    let activeDrawer = null;
+    const syncRailButtons = () => {
+        rightRail.querySelector('#btnOpenOrders').classList.toggle('active', activeDrawer === 'orders');
+        rightRail.querySelector('#btnOpenQuests').classList.toggle('active', activeDrawer === 'quests');
+        rightRail.querySelector('#btnOpenUpgrades').classList.toggle('active', activeDrawer === 'upgrades');
+        rightRail.querySelector('#btnOpenPrestige').classList.toggle('active', activeDrawer === 'prestige');
+    };
+    const openDrawer = type => {
+        if (activeDrawer === type) { closeDrawer(); return; }
+        activeDrawer = type;
+        drawer.classList.remove('translate-x-[calc(100%+72px)]');
+        drawer.classList.add('translate-x-0');
+        syncRailButtons();
+        renderDrawer();
+    };
+    const closeDrawer = () => {
+        activeDrawer = null;
+        drawer.classList.add('translate-x-[calc(100%+72px)]');
+        drawer.classList.remove('translate-x-0');
+        syncRailButtons();
+    };
+    drawer.querySelector('#gameDrawerClose').addEventListener('click', closeDrawer);
+    window.addEventListener('keydown', event => { if (event.key === 'Escape' && activeDrawer) closeDrawer(); });
+
+    const renderDrawer = () => {
+        if (!activeDrawer) return;
+        const titleEl = drawer.querySelector('#gameDrawerTitle');
+        const bodyEl = drawer.querySelector('#gameDrawerBody');
+
+        if (activeDrawer === 'orders') {
+            titleEl.innerHTML = `${heroIcon('clipboard', 'w-4 h-4 text-[#34d399]')}<span>Pedidos de Fórmulas</span>`;
+            const activeOrder = state.getActiveOrder();
+            bodyEl.innerHTML = cfg.ORDERS.map(order => {
+                const done = game.completedOrders.has(order.id);
+                const delivered = state.getOrderProgress(order.id);
+                const ready = state.isOrderReadyToClaim(order);
+                const isActive = activeOrder && activeOrder.id === order.id;
+                const pct = done ? 100 : Math.min(100, (delivered / order.required) * 100);
+                return `
+                    <div class="flex items-center justify-between gap-3 py-2.5 px-1 ${done ? 'opacity-50' : ''}">
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex items-center gap-2">
+                                <strong class="text-xs font-bold text-[#e6edf8]">${order.title}</strong>
+                                <span class="px-1.5 py-0.5 rounded bg-[#1b2233] border border-[#2c364d] font-mono text-[9.5px] text-[#f59e0b]">${order.hint}</span>
+                            </div>
+                            <p class="text-[11px] text-[#8b9bb8]">${order.desc}</p>
+                            <div class="h-1 w-full rounded-sm bg-[#0d111a] overflow-hidden">
+                                <div class="h-full ${ready ? 'bg-[#34d399]' : 'bg-[#f59e0b]'}" style="width: ${pct}%"></div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 font-mono text-[10px]">
+                                <span class="text-[#8b9bb8]">${done ? `${fmt(order.required)}/${fmt(order.required)}` : `${fmt(delivered)}/${fmt(order.required)}`}</span>
+                                <span class="flex items-center gap-2">
+                                    <span class="text-[#34d399] font-bold">+${money(order.money)}</span>
+                                    <span class="text-[#38bdf8] font-bold">+${order.gems} 💎</span>
+                                </span>
+                            </div>
+                        </div>
+                        <button class="order-action shrink-0 py-1.5 px-2.5 rounded border font-mono text-[10.5px] font-bold cursor-pointer transition-colors ${done ? 'bg-[#1a2234] border-[#283248] text-[#647494] cursor-default' : ready ? 'bg-[#34d399] border-[#34d399] text-[#08130e] hover:bg-[#4ade80]' : isActive ? 'bg-[#f59e0b]/15 border-[#f59e0b] text-[#fbbf24]' : 'bg-[#1a2234] border-[#2c364d] text-[#cbd5f5] hover:border-[#f59e0b]'}" data-order-id="${order.id}" data-claim="${ready ? '1' : ''}" ${done ? 'disabled' : ''}>
+                            ${done ? 'Concluído ✓' : ready ? 'Resgatar' : isActive ? 'Ativo' : 'Selecionar'}
+                        </button>
+                    </div>`;
+            }).join('');
+
+            bodyEl.querySelectorAll('.order-action').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (btn.dataset.claim === '1') {
+                        const claimed = state.claimOrderReward(btn.dataset.orderId);
+                        if (claimed) {
+                            app.showToast(`Pedido "${claimed.title}" resgatado! +${money(claimed.money)} e +${claimed.gems} 💎`);
+                            window.GameFormulas?.updateSymbolicPreviews();
+                            refreshUI();
+                        }
+                    } else {
+                        state.selectOrder(btn.dataset.orderId);
+                    }
+                });
+            });
+        } else if (activeDrawer === 'quests') {
+            titleEl.innerHTML = `${heroIcon('trophy', 'w-4 h-4 text-[#f59e0b]')}<span>Quests</span>`;
+            bodyEl.innerHTML = cfg.QUESTS.map(quest => {
+                const claimed = game.claimedQuests.has(quest.id);
+                const curr = quest.progress(game);
+                const ready = !claimed && curr >= quest.target;
+                const pct = Math.max(0, Math.min(100, (curr / quest.target) * 100));
+                return `
+                    <div class="flex items-center justify-between gap-3 py-2.5 px-1 ${claimed ? 'opacity-50' : ''}">
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <strong class="text-xs font-bold text-[#e6edf8]">${quest.title}</strong>
+                            <p class="text-[11px] text-[#8b9bb8]">${quest.desc}</p>
+                            <div class="h-1 w-full rounded-sm bg-[#0d111a] overflow-hidden">
+                                <div class="h-full bg-[#f59e0b]" style="width: ${claimed ? 100 : pct}%"></div>
+                            </div>
+                        </div>
+                        <button class="quest-claim shrink-0 min-w-[68px] py-1.5 px-2.5 rounded border font-mono text-[11px] font-bold cursor-pointer transition-colors ${claimed ? 'bg-[#1a2234] border-[#283248] text-[#647494] cursor-default' : ready ? 'bg-[#f59e0b]/15 border-[#f59e0b] text-[#fbbf24] hover:bg-[#f59e0b]/25' : 'bg-[#1a2234] border-[#2c364d] text-[#8b9bb8] cursor-not-allowed'}" data-quest-id="${quest.id}" ${!ready ? 'disabled' : ''}>
+                            ${claimed ? '✓' : ready ? `+${quest.gems} 💎` : `${fmt(Math.min(curr, quest.target))}/${fmt(quest.target)}`}
+                        </button>
+                    </div>`;
+            }).join('');
+
+            bodyEl.querySelectorAll('.quest-claim').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const q = cfg.QUESTS.find(item => item.id === btn.dataset.questId);
+                    if (!q || game.claimedQuests.has(q.id) || q.progress(game) < q.target) return;
+                    game.claimedQuests.add(q.id);
+                    game.gems += q.gems;
+                    app.showToast(`📜 Quest "${q.title}" concluída! +${q.gems} 💎`);
+                    refreshUI();
+                });
+            });
+        } else if (activeDrawer === 'upgrades') {
+            titleEl.innerHTML = `${heroIcon('arrowUp', 'w-4 h-4 text-[#60a5fa]')}<span>Aprimoramentos</span>`;
+            const moneyCards = Object.entries(cfg.UPGRADES).map(([key, u]) => {
+                const maxed = u.max && game.levels[key] >= u.max;
+                const cost = state.upgradeCost(key);
+                const disabled = maxed || game.money < cost;
+                return `
+                    <button class="up-money-btn flex items-center justify-between gap-3 w-full py-2.5 px-1 text-left cursor-pointer transition-colors enabled:hover:bg-white/[0.03] disabled:opacity-45 disabled:cursor-not-allowed" data-key="${key}" ${disabled ? 'disabled' : ''}>
+                        <div>
+                            <div class="flex items-center gap-2"><strong class="text-xs font-bold text-[#e6edf8]">${u.name}</strong><span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1f283b] border border-[#2c364d] text-[#60a5fa]">Nv ${game.levels[key]}</span></div>
+                            <small class="text-[11px] text-[#8b9bb8]">${u.desc}</small>
+                        </div>
+                        <span class="shrink-0 py-1 px-2 rounded border border-[#34d399]/50 bg-[#34d399]/10 font-mono text-[11px] font-bold text-[#34d399] tabular-nums">${maxed ? 'MAX' : money(cost)}</span>
+                    </button>`;
+            }).join('');
+
+            const gemCards = Object.entries(cfg.GEM_UPGRADES).map(([key, u]) => {
+                const maxed = u.max && game.levels[key] >= u.max;
+                const cost = state.gemUpgradeCost(key);
+                const disabled = maxed || game.gems < cost;
+                return `
+                    <button class="up-gem-btn flex items-center justify-between gap-3 w-full py-2.5 px-1 text-left cursor-pointer transition-colors enabled:hover:bg-white/[0.03] disabled:opacity-45 disabled:cursor-not-allowed" data-key="${key}" ${disabled ? 'disabled' : ''}>
+                        <div>
+                            <div class="flex items-center gap-2"><strong class="text-xs font-bold text-[#e6edf8]">${u.name}</strong><span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1f283b] border border-[#2c364d] text-[#38bdf8]">Nv ${game.levels[key]}</span></div>
+                            <small class="text-[11px] text-[#8b9bb8]">${u.desc}</small>
+                        </div>
+                        <span class="shrink-0 py-1 px-2 rounded border border-[#38bdf8]/50 bg-[#38bdf8]/10 font-mono text-[11px] font-bold text-[#38bdf8] tabular-nums">${maxed ? 'MAX' : `${cost} 💎`}</span>
+                    </button>`;
+            }).join('');
+
+            bodyEl.innerHTML = `
+                <div class="pb-2">
+                    <div class="py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#34d399]">Dinheiro (🪙)</div>
+                    <div class="divide-y divide-[#232c3f]">${moneyCards}</div>
+                </div>
+                <div class="pt-2">
+                    <div class="py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#38bdf8]">Gemas (💎 Permanentes)</div>
+                    <div class="divide-y divide-[#232c3f]">${gemCards}</div>
+                </div>`;
+
+            bodyEl.querySelectorAll('.up-money-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const key = btn.dataset.key;
+                    const u = cfg.UPGRADES[key];
+                    if (u.max && game.levels[key] >= u.max) return;
+                    if (!state.spend(state.upgradeCost(key))) return;
+                    game.levels[key] += 1;
+                    app.calculateGraph();
+                    app.showToast(`${u.name} → nível ${game.levels[key]}`);
+                    refreshUI();
+                });
+            });
+            bodyEl.querySelectorAll('.up-gem-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const key = btn.dataset.key;
+                    const u = cfg.GEM_UPGRADES[key];
+                    if (u.max && game.levels[key] >= u.max) return;
+                    if (!state.spendGems(state.gemUpgradeCost(key))) return;
+                    game.levels[key] += 1;
+                    app.showToast(`💎 ${u.name} → nível ${game.levels[key]}`);
+                    refreshUI();
+                });
+            });
+        } else if (activeDrawer === 'prestige') {
+            titleEl.innerHTML = `${heroIcon('sparkles', 'w-4 h-4 text-[#e879f9]')}<span>Prestígio</span>`;
+            const req = state.prestigeRequirement();
+            const canPrestige = game.totalEarned >= req;
+            const pct = Math.max(0, Math.min(100, (game.totalEarned / req) * 100));
+            const nextMult = Math.pow(1.5, game.prestige + 1).toFixed(2).replace('.', ',');
+            const currMult = state.prestigeMult().toFixed(2).replace('.', ',');
+            const gemBonus = state.prestigeGemReward();
+
+            bodyEl.innerHTML = `
+                <div class="py-3 space-y-3">
+                    <div class="flex items-center justify-between p-3 rounded bg-[#1a2234] border border-[#2c364d]">
+                        <div>
+                            <div class="font-mono text-[10px] font-bold uppercase tracking-wider text-[#e879f9]">Prestígio Atual</div>
+                            <div class="font-mono text-xl font-extrabold text-white">Nv ${game.prestige}</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8b9bb8]">Multiplicador</div>
+                            <div class="font-mono text-xl font-extrabold text-[#34d399]">×${currMult}</div>
+                        </div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="flex justify-between font-mono text-[11px]">
+                            <span class="text-[#8b9bb8]">Meta de ganho total</span>
+                            <span class="font-bold text-[#f59e0b]">${money(game.totalEarned)} / ${money(req)}</span>
+                        </div>
+                        <div class="h-1.5 w-full rounded-sm bg-[#0d111a] overflow-hidden">
+                            <div class="h-full bg-[#e879f9]" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="py-3 text-[11.5px] space-y-1.5 text-[#cbd5f5]">
+                    <div class="font-bold text-white">Recompensas ao prestigiar:</div>
+                    <div>• Multiplicador permanente sobe para <strong class="font-mono text-[#34d399]">×${nextMult}</strong></div>
+                    <div>• Bônus de <strong class="font-mono text-[#38bdf8]">+${gemBonus} 💎</strong></div>
+                    <div class="pt-1 text-[#7c8ba8] text-[10.5px]">Reinicia dinheiro, nós, Tiers e melhorias de dinheiro. Mantém Gemas, melhorias de Gema e Prestígio.</div>
+                </div>
+                <div class="pt-3">
+                    <button id="doPrestigeBtn" type="button" class="w-full py-2.5 px-4 rounded font-mono font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors ${canPrestige ? 'bg-[#e879f9]/20 border border-[#e879f9] text-[#f5d0ff] hover:bg-[#e879f9]/30' : 'bg-[#1a2234] border border-[#2c364d] text-[#647494] cursor-not-allowed'}" ${!canPrestige ? 'disabled' : ''}>
+                        ${canPrestige ? `✨ Fazer Prestígio (+${gemBonus} 💎)` : `Faltam ${money(req - game.totalEarned)}`}
+                    </button>
+                </div>`;
+
+            bodyEl.querySelector('#doPrestigeBtn')?.addEventListener('click', () => {
+                if (game.totalEarned < req) return;
+                game.prestige += 1;
+                game.gems += gemBonus;
+                game.money = 0; game.totalEarned = 0; game.lastIncome = 0;
+                game.levels.value = 0; game.levels.speed = 0; game.levels.multiplier = 0;
+                game.unlockedTier = 1;
+                game.overclockUntil = 0; game.overclockCooldownUntil = 0;
+                state.loadStarter();
+                app.showToast(`✨ Prestígio ${game.prestige} alcançado! +${gemBonus} 💎`);
+                refreshUI();
+            });
+        }
+    };
+
+    /* ---------- Eventos de UI ---------- */
+    rightRail.querySelector('#btnOpenOrders').addEventListener('click', () => openDrawer('orders'));
+    rightRail.querySelector('#btnOpenQuests').addEventListener('click', () => openDrawer('quests'));
+    rightRail.querySelector('#btnOpenUpgrades').addEventListener('click', () => openDrawer('upgrades'));
+    rightRail.querySelector('#btnOpenPrestige').addEventListener('click', () => openDrawer('prestige'));
+
+    bottomRightDock.querySelector('#utilZoomOut').addEventListener('click', () => app.zoomBy(-0.1));
+    bottomRightDock.querySelector('#utilZoomIn').addEventListener('click', () => app.zoomBy(0.1));
+    bottomRightDock.querySelector('#utilZoomReset').addEventListener('click', () => app.zoomBy(1 - app.scale));
+    bottomRightDock.querySelector('#utilDelete').addEventListener('click', () => app.deleteSelected());
+
+    rightRail.querySelector('#gameOverclock').addEventListener('click', () => {
+        const now = Date.now();
+        if (now < game.overclockUntil || now < game.overclockCooldownUntil) return;
+        game.overclockUntil = now + cfg.OVERCLOCK_DURATION_MS;
+        game.overclockCooldownUntil = now + cfg.OVERCLOCK_DURATION_MS + cfg.OVERCLOCK_COOLDOWN_MS;
+        game.overclockCount += 1;
+        app.showToast('Overclock ativado! Produção 2× por 10s!');
+        refreshUI();
+    });
+
+    rightRail.querySelector('#gameTierBtn').addEventListener('click', () => {
+        const nextTier = cfg.TIERS.find(tier => tier.level === game.unlockedTier + 1);
+        if (!nextTier) return;
+        if (!state.spend(nextTier.cost)) { app.showToast(`Tier ${nextTier.level} (${nextTier.name}) custa ${money(nextTier.cost)}.`); return; }
+        game.unlockedTier = nextTier.level;
+        game.gems += 5;
+        app.showToast(`Tier ${nextTier.level} (${nextTier.name}) desbloqueado! +5 💎`);
+        refreshUI();
+    });
+
+    /* ---------- Ícones Heroicons na Tabbar & Rótulos ---------- */
+    const tabIconMap = { favorites: 'star', input: 'bolt', calculation: 'cog', geometry: 'cube' };
+    document.querySelectorAll('#tabbar .tab-btn').forEach(btn => {
+        const iconName = tabIconMap[btn.dataset.tab];
+        const firstSpan = btn.querySelector('span');
+        if (iconName && firstSpan) firstSpan.innerHTML = heroIcon(iconName, 'w-3.5 h-3.5');
+    });
+    const orderPaletteSpan = document.querySelector('.drag-btn[data-type="order"] > span');
+    if (orderPaletteSpan) orderPaletteSpan.innerHTML = heroIcon('clipboard', 'w-3.5 h-3.5');
+
+    /* ---------- Rótulos e Busca na Tabbar ---------- */
+    document.title = 'Node Tycoon';
+    document.querySelectorAll('.drag-btn').forEach(button => {
+        const label = cfg.GAME_LABELS[button.dataset.type];
+        const strong = button.querySelector('strong');
+        if (label && strong) strong.textContent = label;
+    });
+
+    const searchInput = document.getElementById('paletteSearch');
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            const query = searchInput.value.trim().toLowerCase();
+            document.querySelectorAll('#tabbarPanel [data-tab-panel]').forEach(section => {
+                if (section.dataset.tabPanel === 'favorites') {
+                    section.classList.toggle('hidden', Boolean(query) || app.activeTab !== 'favorites');
+                    return;
+                }
+                let visibleCount = 0;
+                section.querySelectorAll('.node-option').forEach(option => {
+                    const match = !query || option.textContent.toLowerCase().includes(query);
+                    option.classList.toggle('hidden', !match);
+                    if (match) visibleCount += 1;
+                });
+                section.classList.toggle('hidden', query ? visibleCount === 0 : app.activeTab !== section.dataset.tabPanel);
+            });
+        });
+    }
+
+    /* ---------- Feedback Visual & Refresh ---------- */
+    const floatText = (node, text, isGem = false, offsetY = -8) => {
+        const label = document.createElement('div');
+        label.className = `money-float absolute z-50 pointer-events-none -translate-x-1/2 font-mono font-bold ${isGem ? 'text-[#38bdf8]' : 'text-[#34d399]'} drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)] animate-money-float`;
+        label.textContent = text;
+        label.style.left = `${node.x + (node.element.offsetWidth || 200) / 2}px`;
+        label.style.top = `${node.y + offsetY}px`;
+        app.canvas.appendChild(label);
+        setTimeout(() => label.remove(), 1000);
+    };
+
+    const pulseNode = node => {
+        node.element.style.boxShadow = '0 0 0 2px rgba(52, 211, 153, 0.55), 0 12px 28px rgba(52, 211, 153, 0.16)';
+        setTimeout(() => { if (node.element) node.element.style.boxShadow = ''; }, 220);
+    };
+
+    const refreshUI = () => {
+        const now = Date.now();
+        topLeftHud.querySelector('#gameMoney').textContent = money(game.money);
+        topLeftHud.querySelector('#gameIncome').textContent = `+ ${money(game.lastIncome)}/c${state.isOverclocked() ? ' ⚡2×' : ''}`;
+        topLeftHud.querySelector('#gameGems').textContent = fmt(game.gems);
+        topLeftHud.querySelector('#gameGemChance').textContent = `${Math.round(state.gemDropChance() * 100)}% drop`;
+
+        const tierBadge = document.getElementById('brandTierBadge');
+        if (tierBadge) tierBadge.textContent = `T${game.unlockedTier}`;
+
+        const hasReadyOrder = cfg.ORDERS.some(o => state.isOrderReadyToClaim(o));
+        rightRail.querySelector('#ordersBadge').classList.toggle('hidden', !hasReadyOrder);
+
+        const hasClaimableQuest = cfg.QUESTS.some(q => !game.claimedQuests.has(q.id) && q.progress(game) >= q.target);
+        rightRail.querySelector('#questsBadge').classList.toggle('hidden', !hasClaimableQuest);
+        rightRail.querySelector('#prestigeBadge').classList.toggle('hidden', game.totalEarned < state.prestigeRequirement());
+
+        const ocBtn = rightRail.querySelector('#gameOverclock');
+        const ocStatus = rightRail.querySelector('#gameOverclockStatus');
+        if (now < game.overclockUntil) {
+            ocBtn.disabled = true;
+            ocStatus.textContent = `${Math.ceil((game.overclockUntil - now) / 1000)}s`;
+        } else if (now < game.overclockCooldownUntil) {
+            ocBtn.disabled = true;
+            ocStatus.textContent = `${Math.ceil((game.overclockCooldownUntil - now) / 1000)}s`;
+        } else {
+            ocBtn.disabled = false;
+            ocStatus.textContent = '2×';
+        }
+
+        const tierBtn = rightRail.querySelector('#gameTierBtn');
+        const nextTier = cfg.TIERS.find(tier => tier.level === game.unlockedTier + 1);
+        if (nextTier) {
+            tierBtn.disabled = game.money < nextTier.cost;
+            tierBtn.title = `Desbloquear Tier ${nextTier.level}: ${nextTier.name} (${money(nextTier.cost)})`;
+            rightRail.querySelector('#gameTierCost').textContent = `T${nextTier.level}`;
+        } else {
+            tierBtn.disabled = true;
+            tierBtn.title = 'Todos os Tiers desbloqueados';
+            rightRail.querySelector('#gameTierCost').textContent = 'MAX';
+        }
+
+        document.querySelectorAll('.drag-btn').forEach(button => {
+            const type = button.dataset.type;
+            const unlocked = state.isUnlocked(type);
+            const price = state.nodePrice(type);
+            let tag = button.querySelector('.price-tag');
+            if (!tag) {
+                tag = document.createElement('em');
+                tag.className = 'price-tag ml-auto not-italic font-mono text-[10.5px] text-[#34d399] whitespace-nowrap group-[.unaffordable]:text-[#ff7b7b]';
+                button.appendChild(tag);
+            }
+            if (!unlocked) {
+                tag.textContent = `🔒 T${state.nodeTier(type)}`;
+                button.classList.add('unaffordable', 'opacity-40', 'cursor-not-allowed');
+            } else {
+                tag.textContent = money(price);
+                button.classList.remove('cursor-not-allowed');
+                button.classList.toggle('unaffordable', game.money < price);
+            }
+        });
+
+        app.nodes.forEach(node => {
+            if (node instanceof NumberNode) {
+                const upgradeBtn = node.element.querySelector('[data-action="upgrade-value"]');
+                if (upgradeBtn) {
+                    const cost = state.nodeUpgradeCost(node);
+                    upgradeBtn.disabled = game.money < cost;
+                    const label = upgradeBtn.querySelector('small');
+                    if (label) label.textContent = money(cost);
+                }
+                const outputBtn = node.element.querySelector('[data-action="add-output"]');
+                if (outputBtn) {
+                    const maxed = node.outputCount >= 4;
+                    const cost = state.outputGemCost(node);
+                    outputBtn.disabled = maxed || game.gems < cost;
+                    const label = outputBtn.querySelector('small');
+                    if (label) label.textContent = maxed ? 'Máx' : `${cost} 💎`;
+                }
+            } else if (node instanceof OperationNode) {
+                const removeBtn = node.element.querySelector('[data-action="remove-input"]');
+                const addBtn = node.element.querySelector('[data-action="add-input"]');
+                const maxed = node.inputCount >= 4;
+                const cost = state.inputGemCost(node);
+                if (removeBtn) removeBtn.disabled = node.inputCount <= 2;
+                if (addBtn) {
+                    addBtn.disabled = maxed || game.gems < cost;
+                    addBtn.title = maxed ? 'Máximo de entradas' : `Adicionar entrada (${cost} 💎)`;
+                    const costLabel = addBtn.querySelector('small');
+                    if (costLabel) costLabel.textContent = maxed ? 'Máx' : `${cost} 💎`;
+                }
+            }
+        });
+
+        if (activeDrawer) {
+            const activeOrd = state.getActiveOrder();
+            const ordProg = activeOrd ? state.getOrderProgress(activeOrd.id) : 0;
+            const snapshotKey = `${activeDrawer}|${Math.floor(game.money)}|${game.gems}|${game.unlockedTier}|${game.prestige}|${game.activeOrderId}|${ordProg}|${game.completedOrders.size}|${game.claimedQuests.size}|${hasReadyOrder}`;
+            if (drawer.dataset.renderKey !== snapshotKey) {
+                drawer.dataset.renderKey = snapshotKey;
+                renderDrawer();
+            }
+        }
+    };
+
+    window.GameUI = { refreshUI, floatText, pulseNode, bottomRightDock };
+})();
