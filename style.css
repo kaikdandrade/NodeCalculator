@@ -1,89 +1,113 @@
 :root {
     color-scheme: dark;
-    --sidebar-width: 244px;
 }
 
 * {
     scrollbar-width: thin;
-    scrollbar-color: #3e507a #090e1a;
+    scrollbar-color: #34405a #111622;
 }
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-track { background: #090e1a; }
+*::-webkit-scrollbar { width: 7px; height: 7px; }
+*::-webkit-scrollbar-track { background: #111622; }
 *::-webkit-scrollbar-thumb {
-    min-height: 34px;
-    background: linear-gradient(180deg, #4b5f8c, #314164);
-    border: 2px solid #090e1a;
-    border-radius: 999px;
+    min-height: 32px;
+    background: #2f3b54;
+    border-radius: 4px;
 }
-*::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #637ab0, #3f537e); }
+*::-webkit-scrollbar-thumb:hover { background: #415173; }
 
-.component-section { --palette-accent: #8195ff; }
-.component-section[data-palette-category="input"] { --palette-accent: #45d8a4; }
-.component-section[data-palette-category="geometry"] { --palette-accent: #42ced2; }
-.favorites-section { --palette-accent: #ffd15c; }
+.component-section { --palette-accent: #60a5fa; }
+.component-section[data-palette-category="input"] { --palette-accent: #34d399; }
+.component-section[data-palette-category="geometry"] { --palette-accent: #38bdf8; }
+.favorites-section { --palette-accent: #f59e0b; }
 
-.node { --node-accent: #8195ff; }
-.node-category-input { --node-accent: #45d8a4; }
-.node-category-calculation { --node-accent: #8195ff; }
-.node-category-geometry { --node-accent: #42ced2; }
+.node { --node-accent: #60a5fa; }
+.node-category-input { --node-accent: #34d399; }
+.node-category-calculation { --node-accent: #60a5fa; }
+.node-category-geometry { --node-accent: #38bdf8; }
+.node-pi, .node-euler { --node-accent: #a855f7; }
+
+.canvas-grid {
+    background-color: #111622;
+    background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.065) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.065) 1px, transparent 1px),
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+}
 
 .select-control::after {
     content: '';
     position: absolute;
     top: 50%;
-    right: 10px;
+    right: 9px;
     width: 6px;
     height: 6px;
     pointer-events: none;
-    border-right: 2px solid #8fa1c7;
-    border-bottom: 2px solid #8fa1c7;
+    border-right: 2px solid #8b9bb8;
+    border-bottom: 2px solid #8b9bb8;
     transform: translateY(-70%) rotate(45deg);
 }
 
 .connection {
     fill: none;
-    stroke: var(--wire-color, #7a91cc);
-    stroke-width: 2.75;
+    stroke: var(--wire-color, #60a5fa);
+    stroke-width: 2.25;
     stroke-linecap: round;
+    stroke-linejoin: round;
     pointer-events: none;
-    opacity: .88;
-    filter: drop-shadow(0 2px 5px rgba(4, 8, 20, .75));
-    transition: stroke-width .14s ease, opacity .14s ease, filter .14s ease;
+    opacity: .9;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .75));
+    transition: stroke-width .12s ease, opacity .12s ease, filter .12s ease;
 }
 .connection-hit {
     fill: none;
     stroke: transparent;
-    stroke-width: 18;
+    stroke-width: 16;
     stroke-linecap: round;
+    stroke-linejoin: round;
     pointer-events: stroke;
     cursor: crosshair;
 }
 .connection-hit:hover + .connection {
-    stroke-width: 4;
+    stroke-width: 3.5;
     opacity: 1;
-    filter: drop-shadow(0 0 8px var(--wire-color, #8195ff));
+    filter: drop-shadow(0 0 6px var(--wire-color, #60a5fa));
 }
 .connection-waypoint {
-    fill: #0b1120;
-    stroke: var(--wire-color, #a5b6ff);
-    stroke-width: 2.75;
+    fill: #151b28;
+    stroke: var(--wire-color, #60a5fa);
+    stroke-width: 2.25;
     pointer-events: all;
     cursor: move;
-    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .65));
-    transition: fill .14s ease, stroke .14s ease, r .14s ease;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .7));
+    transition: fill .12s ease, stroke .12s ease;
 }
 .connection-waypoint:hover {
-    fill: var(--wire-color, #8195ff);
+    fill: var(--wire-color, #60a5fa);
     stroke: #ffffff;
 }
 .connection-temp {
     fill: none;
-    stroke: var(--wire-color, #8ea2ff);
-    stroke-width: 2.75;
-    stroke-dasharray: 6 5;
+    stroke: var(--wire-color, #60a5fa);
+    stroke-width: 2.25;
+    stroke-dasharray: 5 4;
     stroke-linecap: round;
+    stroke-linejoin: round;
     pointer-events: none;
-    filter: drop-shadow(0 0 8px var(--wire-color, rgba(129, 149, 255, .55)));
+    filter: drop-shadow(0 0 6px var(--wire-color, rgba(96, 165, 250, .55)));
+}
+.wire-packet {
+    pointer-events: none;
+}
+.wire-packet-outer {
+    fill: var(--wire-color, #60a5fa);
+    opacity: .92;
+    filter: drop-shadow(0 0 6px var(--wire-color, #60a5fa));
+}
+.wire-packet-core {
+    fill: #ffffff;
+    opacity: .9;
 }
 
 @media (prefers-reduced-motion: reduce) {
