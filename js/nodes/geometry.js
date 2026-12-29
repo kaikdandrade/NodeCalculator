@@ -212,7 +212,7 @@ class DiagramNode extends NodeComponent {
 
     // A cada entrega a figura se forma de novo; em ciclos rápidos, deixa terminar a animação em curso
     onDelivery() {
-        if (performance.now() - this.playedAt >= 950) this.playDrawing();
+        if (!document.hidden && performance.now() - this.playedAt >= 950) this.playDrawing();
     }
 
     resultText(out) { return out > 0 ? (out >= 1e6 ? fmt(out) : this.format(out)) : '—'; }

@@ -141,14 +141,20 @@
         window.GameFormulas.fitFormula(body);
     };
 
+    // Cartões de pedido na tela; nulo quando o menu mostra outra coisa
+    let orderCards = null;
+
     const renderDrawer = () => {
         if (!activeDrawer) return;
         const titleEl = drawer.querySelector('#gameDrawerTitle');
         const bodyEl = drawer.querySelector('#gameDrawerBody');
 
+        const previousCards = activeDrawer === 'orders' ? orderCards : null;
+        orderCards = null;
+
         if (activeDrawer === 'orders') {
             titleEl.innerHTML = `${heroIcon('clipboard', 'w-4 h-4 text-[#34d399]')}<span>Pedidos de Fórmulas</span>`;
-            bodyEl.innerHTML = cfg.ORDERS.map(order => {
+            orderCards = cfg.ORDERS.map(order => {
                 const done = game.completedOrders.has(order.id);
                 const goal = state.getOrderGoal(order);
                 const delivered = done ? goal.required : state.getOrderProgress(order.id);
@@ -159,8 +165,7 @@
                     const fill = done || index + 1 < goal.stage ? 100 : index + 1 === goal.stage ? pct : 0;
                     return `<div class="h-2 flex-1 rounded-sm bg-[#0d111a] overflow-hidden" title="Etapa ${index + 1}: ${fmt(required)} entregas"><div class="h-full ${fill === 100 ? 'bg-[#34d399]' : 'bg-[#f59e0b]'}" style="width: ${fill}%"></div></div>`;
                 }).join('');
-                return `
-                    <div class="py-3.5 px-1 space-y-2 ${done ? 'opacity-50' : ''}">
+                return `<div class="py-3.5 px-1 space-y-2 ${done ? 'opacity-50' : ''}">
                         <div class="flex items-center justify-between gap-2">
                             <strong class="text-[13px] font-bold text-[#e6edf8]">${order.title}</strong>
                             <span class="shrink-0 py-1 px-2 rounded border border-[#38bdf8]/50 bg-[#38bdf8]/10 font-mono text-[14px] font-extrabold text-[#38bdf8]" title="Recompensa ao concluir a última etapa">+${gemLabel(order.gems)}</span>
@@ -173,13 +178,20 @@
                         <div class="flex gap-1">${stages}</div>
                         ${ready ? `<button class="order-claim w-full py-2 px-3 rounded border bg-[#34d399] border-[#34d399] text-[#08130e] hover:bg-[#4ade80] font-mono text-[12px] font-bold cursor-pointer transition-colors" type="button" data-order-id="${order.id}">Resgatar +${gemLabel(order.gems)}</button>` : ''}
                     </div>`;
-            }).join('');
+            });
 
-            bodyEl.querySelectorAll('.order-formula-btn').forEach(btn => {
-                window.GameFormulas.fitFormula(btn);
+            // Refaz só os cartões que mudaram: as fórmulas são pesadas
+            if (previousCards) orderCards.forEach((html, index) => { if (html !== previousCards[index]) bodyEl.children[index].outerHTML = html; });
+            else bodyEl.innerHTML = orderCards.join('');
+            const isNew = (_, index) => orderCards[index] !== previousCards?.[index];
+            const newCards = [...bodyEl.children].filter(isNew);
+
+            const formulaBtns = newCards.map(card => card.querySelector('.order-formula-btn'));
+            window.GameFormulas.fitFormulas(formulaBtns);
+            formulaBtns.forEach(btn => {
                 btn.addEventListener('click', () => openFormulaModal(cfg.ORDERS.find(order => order.id === btn.dataset.orderId)));
             });
-            bodyEl.querySelectorAll('.order-claim').forEach(btn => {
+            newCards.flatMap(card => card.querySelector('.order-claim') ?? []).forEach(btn => {
                 btn.addEventListener('click', () => {
                     const claimed = state.claimOrderReward(btn.dataset.orderId);
                     if (!claimed) return;
@@ -387,12 +399,11 @@
 
     /* ---------- Feedback Visual & Refresh ---------- */
     const floatText = (node, text) => {
+        if (document.hidden) return;
         const label = document.createElement('div');
-        label.className = `money-float whitespace-nowrap absolute z-50 pointer-events-none -translate-x-1/2 font-mono font-bold text-[#34d399] drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)] animate-money-float`;
+        label.className = `money-float whitespace-nowrap absolute z-50 left-1/2 -top-2 pointer-events-none -translate-x-1/2 font-mono font-bold text-[#34d399] drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)] animate-money-float`;
         label.textContent = text;
-        label.style.left = `${node.x + (node.element.offsetWidth || 200) / 2}px`;
-        label.style.top = `${node.y - 8}px`;
-        app.canvas.appendChild(label);
+        node.element.appendChild(label);
         setTimeout(() => label.remove(), 1000);
     };
 
@@ -401,10 +412,28 @@
         setTimeout(() => { if (node.element) node.element.style.boxShadow = ''; }, 220);
     };
 
+    // Escrever o mesmo conteúdo também refaz o layout, então só escreve o que mudou
+    const setHtml = (element, html) => {
+        if (element.shownHtml === html) return;
+        element.shownHtml = html;
+        element.innerHTML = html;
+    };
+
+    // Várias entregas no mesmo quadro viram uma atualização só
+    let refreshQueued = false;
     const refreshUI = () => {
-        topLeftHud.querySelector('#gameMoney').textContent = fmt(game.money);
-        topLeftHud.querySelector('#gameIncome').innerHTML = `+${fmt(game.lastIncome)}/c${game.boostActive ? ` ${inlineIcon('bolt')}2×` : ''}`;
-        topLeftHud.querySelector('#gameGems').textContent = fmt(game.gems);
+        if (refreshQueued) return;
+        refreshQueued = true;
+        requestAnimationFrame(() => {
+            refreshQueued = false;
+            renderUI();
+        });
+    };
+
+    const renderUI = () => {
+        setHtml(topLeftHud.querySelector('#gameMoney'), fmt(game.money));
+        setHtml(topLeftHud.querySelector('#gameIncome'), `+${fmt(game.lastIncome)}/c${game.boostActive ? ` ${inlineIcon('bolt')}2×` : ''}`);
+        setHtml(topLeftHud.querySelector('#gameGems'), fmt(game.gems));
 
         const tierBadge = document.getElementById('brandTierBadge');
         if (tierBadge) tierBadge.textContent = `T${game.unlockedTier}`;
@@ -416,7 +445,7 @@
         rightRail.querySelector('#questsBadge').classList.toggle('hidden', !hasClaimableQuest);
         rightRail.querySelector('#prestigeBadge').classList.toggle('hidden', game.totalEarned < state.prestigeRequirement());
 
-        topLeftHud.querySelector('#gameBoostSeconds').textContent = `${Math.floor(game.boostSeconds)}s`;
+        setHtml(topLeftHud.querySelector('#gameBoostSeconds'), `${Math.floor(game.boostSeconds)}s`);
         const boostBtn = topLeftHud.querySelector('#gameBoostToggle');
         boostBtn.disabled = !game.boostActive && game.boostSeconds < 1;
         const boostLabel = game.boostActive ? 'Pausar booster de 2×' : 'Ativar booster de 2×';
@@ -450,10 +479,10 @@
                 button.appendChild(tag);
             }
             if (!unlocked) {
-                tag.innerHTML = `${inlineIcon('lockClosed')} T${state.nodeTier(type)}`;
+                setHtml(tag, `${inlineIcon('lockClosed')} T${state.nodeTier(type)}`);
                 button.classList.add('unaffordable', 'opacity-40', 'cursor-not-allowed');
             } else {
-                tag.textContent = fmt(price);
+                setHtml(tag, fmt(price));
                 button.classList.remove('opacity-40', 'cursor-not-allowed');
                 button.classList.toggle('unaffordable', game.money < price);
             }
@@ -466,7 +495,7 @@
                     const cost = state.nodeUpgradeCost(node);
                     upgradeBtn.disabled = game.money < cost;
                     const label = upgradeBtn.querySelector('small');
-                    if (label) label.textContent = fmt(cost);
+                    if (label) setHtml(label, fmt(cost));
                 }
                 const outputBtn = node.element.querySelector('[data-action="add-output"]');
                 if (outputBtn) {
@@ -474,7 +503,7 @@
                     const cost = state.outputGemCost(node);
                     outputBtn.disabled = maxed || game.gems < cost;
                     const label = outputBtn.querySelector('small');
-                    if (label) label.innerHTML = maxed ? 'Máx' : gemLabel(cost);
+                    if (label) setHtml(label, maxed ? 'Máx' : gemLabel(cost));
                 }
             } else if (node instanceof OperationNode) {
                 const removeBtn = node.element.querySelector('[data-action="remove-input"]');
@@ -486,14 +515,15 @@
                     addBtn.disabled = maxed || game.gems < cost;
                     addBtn.title = maxed ? 'Máximo de entradas' : `Adicionar entrada (${cost} gemas)`;
                     const costLabel = addBtn.querySelector('small');
-                    if (costLabel) costLabel.innerHTML = maxed ? 'Máx' : gemLabel(cost);
+                    if (costLabel) setHtml(costLabel, maxed ? 'Máx' : gemLabel(cost));
                 }
             }
         });
 
         if (activeDrawer) {
             const ordProg = cfg.ORDERS.map(order => `${state.getOrderGoal(order).stage}:${state.getOrderProgress(order.id)}`).join();
-            const snapshotKey = `${activeDrawer}|${Math.floor(game.money)}|${game.gems}|${game.unlockedTier}|${game.prestige}|${ordProg}|${game.completedOrders.size}|${game.claimedQuests.size}|${hasReadyOrder}`;
+            // Os pedidos não dependem do dinheiro, que muda a cada entrega
+            const snapshotKey = `${activeDrawer}|${activeDrawer === 'orders' ? '' : Math.floor(game.money)}|${game.gems}|${game.unlockedTier}|${game.prestige}|${ordProg}|${game.completedOrders.size}|${game.claimedQuests.size}|${hasReadyOrder}`;
             if (drawer.dataset.renderKey !== snapshotKey) {
                 drawer.dataset.renderKey = snapshotKey;
                 renderDrawer();

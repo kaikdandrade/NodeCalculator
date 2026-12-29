@@ -6,6 +6,15 @@
     const state = window.GameState;
     const { game } = state;
 
+    // Resultados que só mudam com o grafo; esvaziado a cada calculateGraph
+    const memo = new Map();
+    const remember = (kind, nodeId, make) => {
+        const key = `${kind}|${nodeId}`;
+        if (!memo.has(key)) memo.set(key, make());
+        return memo.get(key);
+    };
+    const clearMemo = () => memo.clear();
+
     // Força de ligação do operador que cada nó gera; ausente = termo atômico (4).
     // 0 marca formas ambíguas ao lado de qualquer operador, como "a mod b" e "n√a".
     const OPERATION_PRECEDENCE = { add: 1, subtract: 1, multiply: 2, divide: 2 };
@@ -39,21 +48,21 @@
 
     // Expressão ligada à porta, entre parênteses se ligar mais fraco que `min`.
     const getInputExpr = (nodeId, port, seen, min = 0) => {
-        const conn = app.connections.find(c => c.toNode === nodeId && c.toPort === port);
+        const conn = app.inputConnection(nodeId, port);
         if (!conn) return '0';
         const expr = buildFormula(conn.fromNode, conn.fromPort, seen);
         return textPrecedence(app.nodes.get(conn.fromNode)) < min ? `(${expr})` : expr;
     };
 
     const getInputLatex = (nodeId, port, seen, min = 0) => {
-        const conn = app.connections.find(c => c.toNode === nodeId && c.toPort === port);
+        const conn = app.inputConnection(nodeId, port);
         if (!conn) return '0';
         const expr = buildLatex(conn.fromNode, conn.fromPort, seen);
         return latexPrecedence(app.nodes.get(conn.fromNode)) < min ? latexParens(expr) : expr;
     };
 
-    const buildFormula = (nodeId, port = 'out', seen = new Set()) => {
-        if (seen.has(nodeId)) return '∞';
+    const buildFormula = (nodeId, port = 'out', seen = new Set()) => (seen.has(nodeId) ? '∞' : remember('text', nodeId, () => makeFormula(nodeId, seen)));
+    const makeFormula = (nodeId, seen) => {
         const node = app.nodes.get(nodeId);
         if (!node) return '0';
         const nextSeen = new Set(seen);
@@ -98,8 +107,8 @@
         }
     };
 
-    const buildLatex = (nodeId, port = 'out', seen = new Set()) => {
-        if (seen.has(nodeId)) return '\\infty';
+    const buildLatex = (nodeId, port = 'out', seen = new Set()) => (seen.has(nodeId) ? '\\infty' : remember('latex', nodeId, () => makeLatex(nodeId, seen)));
+    const makeLatex = (nodeId, seen) => {
         const node = app.nodes.get(nodeId);
         if (!node) return '0';
         const nextSeen = new Set(seen);
@@ -149,30 +158,41 @@
     };
 
     // Sem o KaTeX (CDN fora do ar), mostra a fórmula em texto.
-    const mathHtml = (latex, text, displayMode = false) => (window.katex
-        ? window.katex.renderToString(latex, { throwOnError: false, strict: false, displayMode })
-        : text);
-
-    // Reduz a fonte até a fórmula caber na largura; abaixo de 7px só o painel ampliado resolve.
-    const fitFormula = element => {
-        element.style.fontSize = '';
-        if (!element.clientWidth || element.scrollWidth <= element.clientWidth) return;
-        const { fontSize, paddingLeft, paddingRight } = getComputedStyle(element);
-        const padding = parseFloat(paddingLeft) + parseFloat(paddingRight);
-        const ratio = (element.clientWidth - padding) / (element.scrollWidth - padding);
-        element.style.fontSize = `${Math.max(7, Math.floor(parseFloat(fontSize) * ratio * 10) / 10)}px`;
+    const mathCache = new Map();
+    const mathHtml = (latex, text, displayMode = false) => {
+        if (!window.katex) return text;
+        const key = `${displayMode}|${latex}`;
+        if (!mathCache.has(key)) {
+            if (mathCache.size >= 500) mathCache.clear();
+            mathCache.set(key, window.katex.renderToString(latex, { throwOnError: false, strict: false, displayMode }));
+        }
+        return mathCache.get(key);
     };
 
-    // Devolve true se o conteúdo mudou. `latex` nulo mostra só o texto.
-    const showFormula = (element, latex, text) => {
+    // Reduz a fonte até a fórmula caber na largura; abaixo de 7px só o painel ampliado resolve.
+    // Em lote, lê todas as medidas antes de escrever, para o layout ser refeito uma vez só.
+    const fitFormulas = elements => {
+        elements.forEach(element => { element.style.fontSize = ''; });
+        const sizes = elements.map(element => {
+            if (!element.clientWidth || element.scrollWidth <= element.clientWidth) return '';
+            const { fontSize, paddingLeft, paddingRight } = getComputedStyle(element);
+            const padding = parseFloat(paddingLeft) + parseFloat(paddingRight);
+            const ratio = (element.clientWidth - padding) / (element.scrollWidth - padding);
+            return `${Math.max(7, Math.floor(parseFloat(fontSize) * ratio * 10) / 10)}px`;
+        });
+        elements.forEach((element, index) => { if (sizes[index]) element.style.fontSize = sizes[index]; });
+    };
+    const fitFormula = element => fitFormulas([element]);
+
+    // Junta em `changed` os elementos que mudaram, para ajustar depois. `latex` nulo mostra só o texto.
+    const showFormula = (element, latex, text, changed) => {
         const key = latex ?? '';
-        if (!element || (element.dataset.latex === key && element.dataset.text === text)) return false;
+        if (!element || (element.dataset.latex === key && element.dataset.text === text)) return;
         element.dataset.latex = key;
         element.dataset.text = text;
         if (latex === null) element.textContent = text;
         else element.innerHTML = mathHtml(latex, text);
-        fitFormula(element);
-        return true;
+        changed.push(element);
     };
 
     /* ---------- Painel com a fórmula ampliada ao passar o mouse ---------- */
@@ -197,11 +217,17 @@
 
     // As fontes do KaTeX chegam depois da primeira medida
     document.fonts.addEventListener('loadingdone', () => {
-        document.querySelectorAll('[data-latex]').forEach(fitFormula);
+        fitFormulas([...document.querySelectorAll('[data-latex]')]);
         app.drawLines();
     });
 
-    const analyzeDelivery = converterNodeId => {
+    // O multiplicador muda sem recalcular o grafo (booster, melhorias), então fica fora do que é guardado
+    const analyzeDelivery = nodeId => {
+        const delivery = remember('delivery', nodeId, () => inspectDelivery(nodeId));
+        return { ...delivery, payout: delivery.basePayout * state.moneyMult() };
+    };
+
+    const inspectDelivery = converterNodeId => {
         const converterNode = app.nodes.get(converterNodeId);
         const visited = new Set();
         const uniqueTypes = new Set();
@@ -246,20 +272,19 @@
         }
 
         if (!visited.size || basePower <= 0) {
-            return { payout: 0, tag: 'Sem entrada', formula: '—', uniqueCount: 0, hasIrrational: false, mult: 0 };
+            return { basePayout: 0, tag: 'Sem entrada', formula: '—', uniqueCount: 0, hasIrrational: false, mult: 0 };
         }
 
         let typeBonus = 1;
         uniqueTypes.forEach(type => { typeBonus *= (cfg.DELIVERY_PROFILES[type]?.mult || 1.2); });
         const chainBonus = 1 + 0.35 * Math.max(0, uniqueTypes.size - 1) + 0.2 * Math.max(0, maxDepth - 1);
         const totalMult = Math.min(typeBonus * chainBonus, 1e12);
-        const payout = basePower * totalMult * state.moneyMult();
         const formula = converterNode && converterNode.type === 'result'
             ? getInputExpr(converterNodeId, 'in', new Set())
             : buildFormula(converterNodeId);
 
         return {
-            payout,
+            basePayout: basePower * totalMult,
             tag: uniqueTypes.size > 1 ? `${topTag} (${uniqueTypes.size}×)` : topTag,
             formula,
             uniqueCount: uniqueTypes.size,
@@ -281,7 +306,7 @@
 
     // Árvore da expressão ligada à porta, ou null se faltar alguma entrada
     const inputTree = (nodeId, port) => {
-        const conn = app.connections.find(c => c.toNode === nodeId && c.toPort === port);
+        const conn = app.inputConnection(nodeId, port);
         const node = conn && app.nodes.get(conn.fromNode);
         if (!node) return null;
         if (node instanceof NumberNode) return { op: 'number', args: [], key: String(node.emitValue()) };
@@ -326,32 +351,30 @@
     }
 
     // Todos os pedidos que a fórmula ligada ao nó atende, do mais fácil ao mais difícil
-    const matchOrders = orderNodeId => {
+    const matchOrders = orderNodeId => remember('orders', orderNodeId, () => {
         const tree = inputTree(orderNodeId, 'in');
         return tree ? cfg.ORDERS.filter(order => !matchPattern(order.pattern, tree).next().done) : [];
-    };
+    });
 
-    const updateSymbolicPreviews = () => {
-        let changed = false;
+    const updateSymbolicPreviews = (nodes = app.nodes) => {
+        const changed = [];
         const showInput = (element, nodeId, port, empty) => {
-            const connected = app.connections.some(c => c.toNode === nodeId && c.toPort === port);
-            const updated = connected
-                ? showFormula(element, getInputLatex(nodeId, port, new Set()), getInputExpr(nodeId, port, new Set()))
-                : showFormula(element, null, empty);
-            changed = updated || changed;
+            const connected = Boolean(app.inputConnection(nodeId, port));
+            if (connected) showFormula(element, getInputLatex(nodeId, port, new Set()), getInputExpr(nodeId, port, new Set()), changed);
+            else showFormula(element, null, empty, changed);
         };
-        app.nodes.forEach(node => {
+        nodes.forEach(node => {
             if (node.type === 'result') {
                 showInput(document.getElementById(`prev_in_${node.id}`), node.id, 'in', '—');
                 return;
             }
             if (node.type === 'order') {
                 const matches = matchOrders(node.id);
-                const order = matches.filter(item => !game.completedOrders.has(item.id)).pop() || matches.pop();
+                const order = matches.filter(item => !game.completedOrders.has(item.id)).pop() || matches.at(-1);
                 const connected = app.connections.some(c => c.toNode === node.id);
                 node.element.querySelector('.order-target-title').textContent = order?.title
                     || (connected ? 'Nenhum pedido com essa fórmula' : 'Conecte uma fórmula');
-                changed = showFormula(node.element.querySelector('.order-target-hint'), order?.latex ?? null, order?.latex || 'Veja o menu Pedidos') || changed;
+                showFormula(node.element.querySelector('.order-target-hint'), order?.latex ?? null, order?.latex || 'Veja o menu Pedidos', changed);
                 showInput(node.element.querySelector('.order-formula'), node.id, 'in', '—');
 
                 const done = order && game.completedOrders.has(order.id);
@@ -365,15 +388,17 @@
                 return;
             }
             node.element.querySelectorAll('.port-preview.preview-out').forEach(el => {
-                changed = showFormula(el, buildLatex(node.id), buildFormula(node.id)) || changed;
+                showFormula(el, buildLatex(node.id), buildFormula(node.id), changed);
             });
             node.element.querySelectorAll('.port-preview.preview-in').forEach(el => {
                 showInput(el, node.id, el.id.replace('prev_', '').replace(`_${node.id}`, ''), '—');
             });
         });
         // Fórmulas altas mudam a altura do nó e, com ela, a posição das portas
-        if (changed) app.drawLines();
+        if (!changed.length) return;
+        fitFormulas(changed);
+        app.drawLines();
     };
 
-    window.GameFormulas = { buildFormula, buildLatex, mathHtml, fitFormula, analyzeDelivery, matchOrders, updateSymbolicPreviews };
+    window.GameFormulas = { buildFormula, buildLatex, mathHtml, fitFormula, fitFormulas, clearMemo, analyzeDelivery, matchOrders, updateSymbolicPreviews };
 })();

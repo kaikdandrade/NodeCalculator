@@ -71,7 +71,7 @@ class NumberNode extends NodeComponent {
 
     title() { return 'Gerador'; }
     baseValue() { return 1; }
-    isInverted() { return this.engine.connections.some(item => item.toNode === this.id && item.toPort === 'invert'); }
+    isInverted() { return Boolean(this.engine.inputConnection(this.id, 'invert')); }
     emitValue() { return this.isInverted() ? -this.baseValue() : this.baseValue(); }
 
     renderContent() {

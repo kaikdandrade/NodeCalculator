@@ -153,6 +153,8 @@
         ui.refreshUI();
     };
 
+    // Sem desfazer, o histórico só gastaria tempo e memória copiando a fábrica a cada mudança
+    app.commitHistory = () => {};
     app.undo = () => app.showToast('Desfazer está desativado no modo jogo.');
     app.redo = () => app.showToast('Refazer está desativado no modo jogo.');
 
@@ -175,6 +177,7 @@
 
     const originalCalculateGraph = app.calculateGraph.bind(app);
     app.calculateGraph = () => {
+        formulas.clearMemo();
         originalCalculateGraph();
         formulas.updateSymbolicPreviews();
     };
@@ -245,7 +248,7 @@
                     ? `Pedido "${order.title}" completo! Resgate as gemas no menu Pedidos.`
                     : `"${order.title}": etapa ${stageDone}/${cfg.ORDER_STAGES.length} concluída!`);
             });
-            formulas.updateSymbolicPreviews();
+            formulas.updateSymbolicPreviews([...app.nodes.values()].filter(item => item.type === 'order'));
             ui.refreshUI();
             return;
         }
@@ -275,8 +278,8 @@
         emitFromNode(node.id);
     };
 
+    // Os valores não mudam sozinhos: quem altera o grafo ou uma melhoria já chama calculateGraph
     const tick = () => {
-        app.calculateGraph();
         updateRollingIncome();
         app.nodes.forEach(node => {
             if (SOURCE_TYPES.has(node.type)) emitFromNode(node.id);

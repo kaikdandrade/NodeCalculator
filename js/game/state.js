@@ -44,7 +44,11 @@
     const moneyMult = () => Math.pow(1.25, game.levels.multiplier) * Math.pow(1.5, game.levels.gemMult) * prestigeMult() * (game.boostActive ? 2 : 1);
     const upgradeCost = key => Math.ceil(cfg.UPGRADES[key].base * Math.pow(cfg.UPGRADES[key].growth, game.levels[key]));
     const gemUpgradeCost = key => Math.ceil(cfg.GEM_UPGRADES[key].base * Math.pow(cfg.GEM_UPGRADES[key].growth, game.levels[key]));
-    const countType = type => [...app.nodes.values()].filter(node => node.type === type).length;
+    const countType = type => {
+        let count = 0;
+        app.nodes.forEach(node => { if (node.type === type) count += 1; });
+        return count;
+    };
     const nodePrice = (type, extra = 0) => Math.ceil((cfg.BASE_PRICES[type] ?? 50) * Math.pow(cfg.PRICE_GROWTH, countType(type) + extra));
     const nodeUpgradeCost = node => Math.ceil(8 * Math.pow(1.5, (node.valueLevel || 0) / 2));
     const outputGemCost = node => Math.ceil(3 * Math.pow(2, Math.max(0, (node.outputCount || 1) - 1)));
@@ -123,8 +127,6 @@
 
     const loadGraph = graph => {
         app.restore(JSON.stringify(graph));
-        app.history = [JSON.stringify(app.snapshot())];
-        app.historyIndex = 0;
     };
 
     const loadStarter = () => {
@@ -178,20 +180,6 @@
         } catch {
             loadStarter();
         }
-    };
-
-    const resetAll = () => {
-        try { localStorage.removeItem(cfg.SAVE_KEY); } catch { /* ignora */ }
-        game.money = 0; game.gems = 0; game.totalEarned = 0; game.lastIncome = 0; game.prestige = 0;
-        game.levels = { value: 0, speed: 0, multiplier: 0, gemMult: 0 };
-        game.unlockedTier = 1;
-        game.claimedQuests.clear();
-        game.overclockCount = 0;
-        game.maxChainTypes = 0;
-        game.irrationalCount = 0;
-        game.boostSeconds = 0;
-        game.boostActive = false;
-        loadStarter();
     };
 
     window.game = game;

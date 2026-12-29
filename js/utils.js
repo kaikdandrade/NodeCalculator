@@ -38,13 +38,17 @@ const escapeAttribute = value => String(value ?? '')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
+// Criar um formatador a cada chamada de toLocaleString custa caro
+const WHOLE_FORMAT = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const DECIMAL_FORMAT = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+
 const fmt = value => {
     if (!Number.isFinite(value)) return '∞';
-    if (Math.abs(value) < 1000) return value.toLocaleString('pt-BR', { maximumFractionDigits: value < 10 ? 2 : 0 });
+    if (Math.abs(value) < 1000) return (value < 10 ? DECIMAL_FORMAT : WHOLE_FORMAT).format(value);
     const units = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
     let index = 0;
     while (Math.abs(value) >= 1000 && index < units.length - 1) { value /= 1000; index += 1; }
-    return `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${units[index]}`;
+    return `${DECIMAL_FORMAT.format(value)}${units[index]}`;
 };
 
 const DRAG_BTN_CLASS = 'drag-btn group w-full min-w-0 min-h-[38px] py-[5px] pr-2 pl-2 flex items-center gap-2 text-[#e6edf8] bg-[#1a2234] border border-[#2c364d] rounded-md cursor-grab text-left transition-colors hover:bg-[#212b42] hover:border-[color-mix(in_srgb,var(--palette-accent)_60%,#3b4969)] active:cursor-grabbing [&.unaffordable]:opacity-50 [&>span]:grid [&>span]:w-[25px] [&>span]:h-[25px] [&>span]:flex-[0_0_25px] [&>span]:place-items-center [&>span]:text-[var(--palette-accent)] [&>span]:bg-[color-mix(in_srgb,var(--palette-accent)_14%,transparent)] [&>span]:border [&>span]:border-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] [&>span]:rounded [&>span]:text-[10px] [&>span]:font-mono [&>span]:font-bold [&>strong]:min-w-0 [&>strong]:overflow-hidden [&>strong]:text-[11px] [&>strong]:font-semibold [&>strong]:leading-[1.2] [&>strong]:text-ellipsis';

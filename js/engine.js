@@ -9,6 +9,8 @@ class CanvasEngine {
         this.history = [];
         this.historyIndex = -1;
         this.evaluationStack = new Set();
+        this.evaluated = null;
+        this.wires = new Map();
 
         this.canvas = document.getElementById('canvas');
         this.svg = document.getElementById('connections');
@@ -205,7 +207,6 @@ class CanvasEngine {
         this.pan.y = y - rect.top - localY * next;
         this.scale = next;
         this.applyTransform();
-        this.drawLines();
     }
 
     startPan(event) {
@@ -434,7 +435,7 @@ class CanvasEngine {
     }
 
     findPort(selector, nodeId, port) {
-        return this.canvas.querySelector(`${selector}[data-node="${nodeId}"][data-port="${port}"]`);
+        return this.nodes.get(nodeId)?.element.querySelector(`${selector}[data-port="${port}"]`);
     }
 
     connectionPoints(connection) {
@@ -738,49 +739,77 @@ class CanvasEngine {
     }
 
     drawLines() {
-        this.svg.querySelectorAll('.connection, .connection-hit, .connection-waypoint').forEach(element => element.remove());
-        this.connections.forEach(rawConnection => {
-            const connection = this.normalizeConnection(rawConnection);
-            const points = this.connectionPoints(connection);
-            if (!points) return;
-            const pathData = this.splinePath(points);
-            const wireColor = this.wireColor(this.nodes.get(connection.fromNode));
-
-            const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            hitArea.classList.add('connection-hit');
-            hitArea.dataset.connectionId = connection.id;
-            hitArea.setAttribute('d', pathData);
-            this.svg.insertBefore(hitArea, this.packetLayer);
-
-            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.id = `wire_${connection.id}`;
-            path.classList.add('connection');
-            path.style.setProperty('--wire-color', wireColor);
-            path.setAttribute('d', pathData);
-            this.svg.insertBefore(path, this.packetLayer);
-
-            connection.waypoints.forEach((point, index) => {
-                const handle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                handle.classList.add('connection-waypoint');
-                handle.style.setProperty('--wire-color', wireColor);
-                handle.dataset.connectionId = connection.id;
-                handle.dataset.index = index;
-                handle.setAttribute('cx', point.x);
-                handle.setAttribute('cy', point.y);
-                handle.setAttribute('r', 5);
-                this.svg.insertBefore(handle, this.packetLayer);
-            });
+        // Lê todas as posições antes de escrever: alternar os dois refaz o layout a cada fio
+        const routes = this.connections.map(connection => ({
+            connection: this.normalizeConnection(connection),
+            points: this.connectionPoints(connection)
+        })).filter(route => route.points);
+        const unused = new Set(this.wires.keys());
+        routes.forEach(({ connection, points }) => {
+            unused.delete(connection.id);
+            this.updateWire(this.wires.get(connection.id) || this.createWire(connection.id), connection, points);
+        });
+        unused.forEach(id => {
+            this.wires.get(id).group.remove();
+            this.wires.delete(id);
         });
     }
 
+    createWire(id) {
+        const create = (name, className) => {
+            const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+            if (className) element.classList.add(className);
+            return element;
+        };
+        const wire = { group: create('g'), hit: create('path', 'connection-hit'), path: create('path', 'connection'), handles: [], create };
+        wire.hit.dataset.connectionId = id;
+        wire.path.id = `wire_${id}`;
+        wire.group.append(wire.hit, wire.path);
+        this.svg.insertBefore(wire.group, this.packetLayer);
+        this.wires.set(id, wire);
+        return wire;
+    }
+
+    updateWire(wire, connection, points) {
+        const pathData = this.splinePath(points);
+        const color = this.wireColor(this.nodes.get(connection.fromNode));
+        wire.start = points[0];
+        if (wire.pathData !== pathData) {
+            wire.pathData = pathData;
+            wire.length = null;
+            wire.hit.setAttribute('d', pathData);
+            wire.path.setAttribute('d', pathData);
+        }
+        if (wire.color !== color) {
+            wire.color = color;
+            wire.group.style.setProperty('--wire-color', color);
+        }
+        while (wire.handles.length > connection.waypoints.length) wire.handles.pop().remove();
+        connection.waypoints.forEach((point, index) => {
+            let handle = wire.handles[index];
+            if (!handle) {
+                handle = wire.create('circle', 'connection-waypoint');
+                handle.dataset.connectionId = connection.id;
+                handle.dataset.index = index;
+                handle.setAttribute('r', 5);
+                wire.handles.push(handle);
+                wire.group.append(handle);
+            }
+            handle.setAttribute('cx', point.x);
+            handle.setAttribute('cy', point.y);
+        });
+    }
+
+    wireLength(wire) { return wire.length ??= wire.path.getTotalLength(); }
+
     spawnWirePacket(connectionId, complexity = 1, color = '#60a5fa', speedPxPerSec = 240, onArrive = null) {
-        const wire = document.getElementById(`wire_${connectionId}`);
+        const wire = this.wires.get(connectionId);
         if (!wire) return;
 
         const speed = Math.max(80, speedPxPerSec);
         if (document.hidden || this.packets.length >= 120) {
             if (onArrive) {
-                const len = wire.getTotalLength() || 120;
+                const len = this.wireLength(wire) || 120;
                 setTimeout(onArrive, Math.max(120, Math.round((len / speed) * 1000)));
             }
             return;
@@ -804,8 +833,7 @@ class CanvasEngine {
         g.appendChild(outer);
         g.appendChild(core);
 
-        const startPt = wire.getPointAtLength(0);
-        g.setAttribute('transform', `translate(${startPt.x}, ${startPt.y})`);
+        g.setAttribute('transform', `translate(${wire.start.x}, ${wire.start.y})`);
         this.packetLayer.appendChild(g);
 
         this.packets.push({
@@ -823,26 +851,28 @@ class CanvasEngine {
         const step = now => {
             const next = [];
             const arrived = [];
+            const removed = [];
             this.packets.forEach(packet => {
-                const wire = document.getElementById(`wire_${packet.connectionId}`);
+                const wire = this.wires.get(packet.connectionId);
                 if (!wire) {
-                    packet.el.remove();
+                    removed.push(packet);
                     return;
                 }
                 const dt = Math.min(0.05, Math.max(0, (now - packet.lastTime) / 1000));
                 packet.lastTime = now;
                 packet.distance += packet.speed * dt;
 
-                const totalLen = wire.getTotalLength();
-                if (packet.distance >= totalLen) {
-                    packet.el.remove();
+                if (packet.distance >= this.wireLength(wire)) {
+                    removed.push(packet);
                     if (packet.onArrive) arrived.push(packet.onArrive);
                     return;
                 }
-                const pt = wire.getPointAtLength(packet.distance);
-                packet.el.setAttribute('transform', `translate(${pt.x}, ${pt.y})`);
+                packet.point = wire.path.getPointAtLength(packet.distance);
                 next.push(packet);
             });
+            // Escreve só depois de medir todos: getPointAtLength refaz o layout se algo mudou
+            removed.forEach(packet => packet.el.remove());
+            next.forEach(({ el, point }) => el.setAttribute('transform', `translate(${point.x}, ${point.y})`));
             this.packets = next;
             this.packetRaf = this.packets.length ? requestAnimationFrame(step) : null;
             arrived.forEach(cb => { try { cb(); } catch { /* ignora nó removido */ } });
@@ -852,22 +882,40 @@ class CanvasEngine {
 
     calculateGraph() {
         this.evaluationStack.clear();
+        // Dentro de um cálculo, cada nó é avaliado uma vez só
+        this.evaluated = new Map();
         this.nodes.forEach(node => {
             try { this.evaluateNode(node.id); } catch { /* nós incompletos */ }
         });
+        this.evaluated = null;
     }
 
     evaluateNode(nodeId) {
+        if (this.evaluated?.has(nodeId)) return this.evaluated.get(nodeId);
         if (this.evaluationStack.has(nodeId)) return {};
         const node = this.nodes.get(nodeId);
         if (!node) return {};
         this.evaluationStack.add(nodeId);
-        try { return node.evaluate(); }
+        try {
+            const result = node.evaluate();
+            this.evaluated?.set(nodeId, result);
+            return result;
+        }
         finally { this.evaluationStack.delete(nodeId); }
     }
 
+    // Fio ligado à entrada, por um índice refeito quando a lista de conexões muda
+    inputConnection(nodeId, port) {
+        if (this.indexedList !== this.connections || this.indexedCount !== this.connections.length) {
+            this.indexedList = this.connections;
+            this.indexedCount = this.connections.length;
+            this.inputIndex = new Map(this.connections.map(item => [`${item.toNode}|${item.toPort}`, item]));
+        }
+        return this.inputIndex.get(`${nodeId}|${port}`);
+    }
+
     getInputValue(nodeId, port) {
-        const connection = this.connections.find(item => item.toNode === nodeId && item.toPort === port);
+        const connection = this.inputConnection(nodeId, port);
         if (!connection) return 0;
         const source = this.nodes.get(connection.fromNode);
         if (!source) return 0;
