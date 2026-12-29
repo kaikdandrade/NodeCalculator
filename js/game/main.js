@@ -265,6 +265,7 @@
 
             ui.floatText(node, `+${fmt(earned)}`);
             ui.pulseNode(node);
+            node.onDelivery?.();
             ui.refreshUI();
             return;
         }
