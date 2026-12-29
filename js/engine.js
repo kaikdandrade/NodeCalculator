@@ -27,6 +27,18 @@ class CanvasEngine {
         this.packetLayer.setAttribute('class', 'wire-packets');
         this.svg.appendChild(this.packetLayer);
 
+        // Marca quais nós estão na câmera; a margem prepara o nó um pouco antes de ele aparecer
+        this.screenObserver = new IntersectionObserver(entries => {
+            const entered = [];
+            entries.forEach(entry => {
+                const node = this.nodes.get(entry.target.id);
+                if (!node) return;
+                if (entry.isIntersecting && node.onScreen === false) entered.push(node);
+                node.onScreen = entry.isIntersecting;
+            });
+            if (entered.length) this.nodesEnteredScreen(entered);
+        }, { rootMargin: '200px' });
+
         this.initPalette();
         this.initTabbar();
         this.bindEvents();
@@ -159,10 +171,13 @@ class CanvasEngine {
         return new MathNode(id, type, x, y, this);
     }
 
+    nodesEnteredScreen(nodes) { nodes.forEach(node => node.onEnterScreen?.()); }
+
     createNode(type, x, y, options = {}) {
         const node = this.instantiateNode(type, options.id || null, x, y);
         this.nodes.set(node.id, node);
         this.canvas.appendChild(node.buildHTML());
+        this.screenObserver.observe(node.element);
         if (options.state) node.importState(options.state);
         if (!options.silent) {
             this.calculateGraph();
@@ -773,10 +788,14 @@ class CanvasEngine {
     updateWire(wire, connection, points) {
         const pathData = this.splinePath(points);
         const color = this.wireColor(this.nodes.get(connection.fromNode));
-        wire.start = points[0];
         if (wire.pathData !== pathData) {
             wire.pathData = pathData;
             wire.length = null;
+            // A curva nunca sai da caixa formada pelos seus pontos de controle
+            const numbers = pathData.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);
+            const xs = numbers.filter((_, index) => index % 2 === 0);
+            const ys = numbers.filter((_, index) => index % 2 === 1);
+            wire.box = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
             wire.hit.setAttribute('d', pathData);
             wire.path.setAttribute('d', pathData);
         }
@@ -807,7 +826,7 @@ class CanvasEngine {
         if (!wire) return;
 
         const speed = Math.max(80, speedPxPerSec);
-        if (document.hidden || this.packets.length >= 120) {
+        if (document.hidden) {
             if (onArrive) {
                 const len = this.wireLength(wire) || 120;
                 setTimeout(onArrive, Math.max(120, Math.round((len / speed) * 1000)));
@@ -815,6 +834,20 @@ class CanvasEngine {
             return;
         }
 
+        this.packets.push({
+            connectionId,
+            el: null,
+            complexity,
+            color,
+            speed,
+            distance: 0,
+            lastTime: performance.now(),
+            onArrive
+        });
+        if (!this.packetRaf) this.animatePackets();
+    }
+
+    createPacketElement({ complexity, color }) {
         const level = Math.max(1, Number(complexity) || 1);
         const radius = Math.min(8.5, 3.6 + Math.log2(level) * 1.15);
 
@@ -833,18 +866,8 @@ class CanvasEngine {
         g.appendChild(outer);
         g.appendChild(core);
 
-        g.setAttribute('transform', `translate(${wire.start.x}, ${wire.start.y})`);
         this.packetLayer.appendChild(g);
-
-        this.packets.push({
-            connectionId,
-            el: g,
-            speed,
-            distance: 0,
-            lastTime: performance.now(),
-            onArrive
-        });
-        if (!this.packetRaf) this.animatePackets();
+        return g;
     }
 
     animatePackets() {
@@ -852,6 +875,13 @@ class CanvasEngine {
             const next = [];
             const arrived = [];
             const removed = [];
+            // Todo pacote viaja e entrega; só ganha desenho se o fio cruza a câmera
+            const margin = 20;
+            const left = (-this.pan.x - margin) / this.scale;
+            const top = (-this.pan.y - margin) / this.scale;
+            const right = (window.innerWidth - this.pan.x + margin) / this.scale;
+            const bottom = (window.innerHeight - this.pan.y + margin) / this.scale;
+            let shown = 0;
             this.packets.forEach(packet => {
                 const wire = this.wires.get(packet.connectionId);
                 if (!wire) {
@@ -867,12 +897,23 @@ class CanvasEngine {
                     if (packet.onArrive) arrived.push(packet.onArrive);
                     return;
                 }
-                packet.point = wire.path.getPointAtLength(packet.distance);
+                const { box } = wire;
+                const visible = shown < 120 && box.left < right && box.right > left && box.top < bottom && box.bottom > top;
+                if (visible) shown += 1;
+                packet.point = visible ? wire.path.getPointAtLength(packet.distance) : null;
                 next.push(packet);
             });
             // Escreve só depois de medir todos: getPointAtLength refaz o layout se algo mudou
-            removed.forEach(packet => packet.el.remove());
-            next.forEach(({ el, point }) => el.setAttribute('transform', `translate(${point.x}, ${point.y})`));
+            removed.forEach(packet => packet.el?.remove());
+            next.forEach(packet => {
+                if (!packet.point) {
+                    packet.el?.remove();
+                    packet.el = null;
+                    return;
+                }
+                packet.el ||= this.createPacketElement(packet);
+                packet.el.setAttribute('transform', `translate(${packet.point.x}, ${packet.point.y})`);
+            });
             this.packets = next;
             this.packetRaf = this.packets.length ? requestAnimationFrame(step) : null;
             arrived.forEach(cb => { try { cb(); } catch { /* ignora nó removido */ } });

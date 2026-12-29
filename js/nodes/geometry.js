@@ -204,15 +204,20 @@ class DiagramNode extends NodeComponent {
 
     // Trocar o conteúdo reinicia as animações definidas no style.css
     playDrawing() {
+        // Fora da câmera, deixa para desenhar quando o nó aparecer
+        this.drawingPending = this.onScreen === false;
+        if (this.drawingPending) return;
         this.playedAt = performance.now();
         this.element.querySelector('.shape-drawing').innerHTML = this.drawing;
         const total = this.element.querySelector('.shape-total');
         total.replaceWith(total.cloneNode(true));
     }
 
+    onEnterScreen() { if (this.drawingPending) this.playDrawing(); }
+
     // A cada entrega a figura se forma de novo; em ciclos rápidos, deixa terminar a animação em curso
     onDelivery() {
-        if (!document.hidden && performance.now() - this.playedAt >= 950) this.playDrawing();
+        if (!document.hidden && this.onScreen !== false && performance.now() - this.playedAt >= 950) this.playDrawing();
     }
 
     resultText(out) { return out > 0 ? (out >= 1e6 ? fmt(out) : this.format(out)) : '—'; }

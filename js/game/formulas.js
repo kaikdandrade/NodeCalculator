@@ -364,6 +364,8 @@
             else showFormula(element, null, empty, changed);
         };
         nodes.forEach(node => {
+            // Fora da câmera, atualiza quando o nó aparecer
+            if (node.onScreen === false) return;
             if (node.type === 'result') {
                 showInput(document.getElementById(`prev_in_${node.id}`), node.id, 'in', '—');
                 return;

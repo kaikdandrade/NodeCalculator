@@ -182,6 +182,13 @@
         formulas.updateSymbolicPreviews();
     };
 
+    const originalNodesEntered = app.nodesEnteredScreen.bind(app);
+    app.nodesEnteredScreen = nodes => {
+        originalNodesEntered(nodes);
+        formulas.updateSymbolicPreviews(nodes);
+        ui.refreshUI();
+    };
+
     /* ---------- Propagação Real de Fluxo (Evento na Chegada) ---------- */
     const SOURCE_TYPES = new Set(['number', 'pi', 'euler']);
     const pendingArrivals = new Map();

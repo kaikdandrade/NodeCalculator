@@ -399,7 +399,7 @@
 
     /* ---------- Feedback Visual & Refresh ---------- */
     const floatText = (node, text) => {
-        if (document.hidden) return;
+        if (document.hidden || node.onScreen === false) return;
         const label = document.createElement('div');
         label.className = `money-float whitespace-nowrap absolute z-50 left-1/2 -top-2 pointer-events-none -translate-x-1/2 font-mono font-bold text-[#34d399] drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)] animate-money-float`;
         label.textContent = text;
@@ -408,6 +408,7 @@
     };
 
     const pulseNode = node => {
+        if (document.hidden || node.onScreen === false) return;
         node.element.style.boxShadow = '0 0 0 2px rgba(52, 211, 153, 0.55), 0 12px 28px rgba(52, 211, 153, 0.16)';
         setTimeout(() => { if (node.element) node.element.style.boxShadow = ''; }, 220);
     };
@@ -489,6 +490,7 @@
         });
 
         app.nodes.forEach(node => {
+            if (node.onScreen === false) return;
             if (node instanceof NumberNode) {
                 const upgradeBtn = node.element.querySelector('[data-action="upgrade-value"]');
                 if (upgradeBtn) {
