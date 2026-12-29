@@ -12,9 +12,10 @@
     topLeftHud.innerHTML = `
         <div class="brand flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
             <div class="flex items-center gap-2 min-w-0">
-                <span class="brand-mark grid w-6 h-6 flex-[0_0_24px] place-items-center rounded bg-[#232d42] border border-[#3a4866] text-[12px] font-extrabold text-[#f59e0b]" aria-hidden="true">N</span>
+                <img src="favicon.ico" alt="" class="brand-mark w-6 h-6 flex-[0_0_24px] rounded">
                 <strong class="text-[12px] font-bold tracking-tight text-[#e6edf8]">Node Tycoon</strong>
             </div>
+            <small class="font-mono text-[9px] text-[#7c8ba8]">v${cfg.VERSION}</small>
         </div>
         <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
             <div class="flex items-center gap-2">

@@ -1,5 +1,6 @@
 {
   "name": "node-tycoon",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "build:css": "tailwindcss -o tailwind.css --minify",

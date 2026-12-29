@@ -1,6 +1,8 @@
 'use strict';
 
 window.GameConfig = {
+    // Manter igual ao package.json, que o navegador não consegue ler
+    VERSION: '1.0.0',
     SAVE_KEY: 'nodeTycoonSave',
     PRICE_GROWTH: 1.15,
     REFUND: 0.5,
