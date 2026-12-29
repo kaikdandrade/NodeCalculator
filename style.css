@@ -23,6 +23,7 @@
 .node-category-input { --node-accent: #34d399; }
 .node-category-calculation { --node-accent: #60a5fa; }
 .node-category-geometry { --node-accent: #38bdf8; }
+.node-vector { --node-accent: #f472b6; }
 .node-pi, .node-euler, .node-inverter { --node-accent: #a855f7; }
 
 .canvas-grid {
@@ -116,11 +117,14 @@
 .shape-measure { animation: shape-appear .25s .2s ease-out both; }
 /* Hipotenusa e distância são traçadas depois da figura e do pulso do radar */
 .shape-late { animation: shape-trace .4s .45s ease-out backwards; }
+.vector-late-head { animation: shape-appear .15s .75s ease-out backwards; }
+.field-arrow { transform-box: fill-box; transform-origin: center; animation: field-grow .35s ease-out backwards; }
 .radar-ping { opacity: 0; transform-box: fill-box; transform-origin: center; animation: radar-ping .8s ease-out; }
 .shape-total { transform-origin: right; animation: shape-pop .3s .65s ease-out; }
 @keyframes shape-trace { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
 @keyframes shape-rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
 @keyframes radar-ping { from { opacity: 1; transform: scale(0); } 60% { opacity: 1; } to { opacity: 0; transform: scale(1); } }
+@keyframes field-grow { from { opacity: 0; transform: rotate(-60deg) scale(0); } }
 @keyframes shape-pop { 40% { transform: scale(1.18); } }
 @keyframes shape-appear { from { opacity: 0; } to { opacity: 1; } }
 

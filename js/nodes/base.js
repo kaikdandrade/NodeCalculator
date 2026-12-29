@@ -50,6 +50,7 @@ class NodeComponent {
     input(port) { return this.engine.getInputValue(this.id, port); }
 
     format(value) {
+        if (Array.isArray(value)) return `(${value.map(item => this.format(item)).join('; ')})`;
         if (!Number.isFinite(value)) return '—';
         if (Number.isInteger(value)) return String(value);
         return Number(value.toFixed(4)).toString().replace('.', ',');

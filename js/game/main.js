@@ -271,6 +271,7 @@
         }
 
         // Nó intermediário processa e envia adiante quando todas as entradas chegam
+        node.onDelivery?.();
         emitFromNode(node.id);
     };
 

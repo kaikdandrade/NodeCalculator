@@ -215,6 +215,8 @@ class DiagramNode extends NodeComponent {
         if (performance.now() - this.playedAt >= 950) this.playDrawing();
     }
 
+    resultText(out) { return out > 0 ? (out >= 1e6 ? fmt(out) : this.format(out)) : '—'; }
+
     // Redesenha só quando algum valor muda
     updateDiagram(values, out) {
         const key = values.join();
@@ -222,8 +224,8 @@ class DiagramNode extends NodeComponent {
         this.drawnKey = key;
         this.drawing = this.drawDiagram(values);
         const total = this.element.querySelector('.shape-total');
-        total.title = out > 0 ? this.format(out) : '';
-        total.textContent = out > 0 ? (out >= 1e6 ? fmt(out) : total.title) : '—';
+        total.title = Array.isArray(out) || out > 0 ? this.format(out) : '';
+        total.textContent = this.resultText(out);
         this.playDrawing();
     }
 }

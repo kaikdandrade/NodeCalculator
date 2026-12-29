@@ -13,14 +13,15 @@ window.GameConfig = {
         percentage: 60, log: 200, average: 40, minimum: 30, maximum: 30,
         absolute: 20, round: 20, sine: 120, cosine: 120, tangent: 120,
         area: 300, perimeter: 250, volume: 600, hypotenuse: 200, distance2d: 250,
+        vector: 100, vectorOperation: 180, vectorField: 500,
         result: 50
     },
 
     TIERS: [
         { level: 1, name: 'Básico', cost: 0, types: ['number', 'order', 'operation', 'result'] },
         { level: 2, name: 'Expansão', cost: 120, types: ['inverter', 'percentage', 'average', 'minimum', 'maximum', 'absolute', 'round'] },
-        { level: 3, name: 'Alta Energia', cost: 850, types: ['pi', 'euler', 'modulo', 'sqrt', 'root', 'sine', 'cosine', 'tangent'] },
-        { level: 4, name: 'Reatores', cost: 4500, types: ['power', 'log', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d'] }
+        { level: 3, name: 'Alta Energia', cost: 850, types: ['pi', 'euler', 'modulo', 'sqrt', 'root', 'sine', 'cosine', 'tangent', 'vector', 'vectorOperation'] },
+        { level: 4, name: 'Reatores', cost: 4500, types: ['power', 'log', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d', 'vectorField'] }
     ],
 
     GAME_LABELS: {
@@ -49,6 +50,9 @@ window.GameConfig = {
         volume: 'Núcleo Volume',
         hypotenuse: 'Vetor c²',
         distance2d: 'Radar 2D',
+        vector: 'Vetor',
+        vectorOperation: 'Operação de Vetores',
+        vectorField: 'Campo Vetorial',
         result: 'Resultado'
     },
 
@@ -73,10 +77,12 @@ window.GameConfig = {
         minimum:     { tag: 'Limitado',     mult: 1.8 },
         maximum:     { tag: 'Pico',         mult: 1.8 },
         average:     { tag: 'Estável',      mult: 2.0 },
+        vector:      { tag: 'Vetor',        mult: 2.0 },
         percentage:  { tag: 'Percentual',   mult: 2.2 },
         modulo:      { tag: 'Modular',      mult: 2.5 },
         sqrt:        { tag: 'Raiz √',       mult: 2.8, irrational: true },
         root:        { tag: 'Raiz ⁿ√',      mult: 3.2, irrational: true },
+        vectorOperation: { tag: 'Vetores',  mult: 3.2 },
         sine:        { tag: 'Onda Sen',     mult: 3.5 },
         cosine:      { tag: 'Onda Cos',     mult: 3.5 },
         tangent:     { tag: 'Onda Tan',     mult: 3.8 },
@@ -86,6 +92,7 @@ window.GameConfig = {
         perimeter:   { tag: 'Perímetro',    mult: 5.5 },
         distance2d:  { tag: 'Radar 2D',     mult: 5.8 },
         area:        { tag: 'Espacial 2D',  mult: 6.0 },
+        vectorField: { tag: 'Campo Vetorial', mult: 6.4 },
         volume:      { tag: 'Volumétrico',  mult: 6.8 }
     },
 

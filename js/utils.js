@@ -4,8 +4,12 @@ const GRID_SIZE = 24;
 const STRAIGHT_SNAP = 5;
 const snapToGrid = value => Math.round(value / GRID_SIZE) * GRID_SIZE;
 
-const INPUT_TYPES = new Set(['number', 'inverter', 'pi', 'euler']);
-const GEOMETRY_TYPES = new Set(['result', 'order', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d']);
+const INPUT_TYPES = new Set(['number', 'inverter', 'pi', 'euler', 'vector']);
+const GEOMETRY_TYPES = new Set(['result', 'order', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d', 'vectorField']);
+// Nós que, ao serem criados, já têm saída ou entrada de vetor
+const VECTOR_OUTPUT_TYPES = new Set(['vector', 'vectorOperation']);
+const VECTOR_INPUT_TYPES = new Set(['vectorOperation', 'vectorField']);
+const VECTOR_COLOR = '#f472b6';
 
 const CATEGORY_LABELS = {
     input: 'Entrada',
@@ -26,7 +30,7 @@ const categoryForType = type => {
 };
 
 const CONSTANT_TYPES = new Set(['inverter', 'pi', 'euler']);
-const colorForType = type => (CONSTANT_TYPES.has(type) ? '#a855f7' : CATEGORY_COLORS[categoryForType(type)]);
+const colorForType = type => (type === 'vector' ? VECTOR_COLOR : CONSTANT_TYPES.has(type) ? '#a855f7' : CATEGORY_COLORS[categoryForType(type)]);
 
 const escapeAttribute = value => String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -52,7 +56,9 @@ const NODE_ACTION_BTN_CLASS = 'flex-1 min-w-0 flex flex-col items-center justify
 
 const inputPort = (id, port, label, acceptType = '') => {
     const acceptAttribute = acceptType ? ` data-accept-type="${escapeAttribute(acceptType)}"` : '';
-    const portTone = acceptType
+    const portTone = acceptType === 'vector'
+        ? 'bg-[#f472b6] shadow-[0_0_0_2px_rgba(244,114,182,0.22)]'
+        : acceptType
         ? 'bg-[#a855f7] shadow-[0_0_0_2px_rgba(168,85,247,0.22)]'
         : 'bg-[#34d399] shadow-[0_0_0_2px_rgba(52,211,153,0.12)]';
     return `
@@ -65,8 +71,10 @@ const inputPort = (id, port, label, acceptType = '') => {
         </div>`;
 };
 
-const outputPort = (id, port, isSpecialCore = false) => {
-    const portTone = isSpecialCore
+const outputPort = (id, port, isSpecialCore = false, isVector = false) => {
+    const portTone = isVector
+        ? 'bg-[#f472b6] shadow-[0_0_0_2px_rgba(244,114,182,0.22)]'
+        : isSpecialCore
         ? 'bg-[#a855f7] shadow-[0_0_0_2px_rgba(168,85,247,0.22)]'
         : 'bg-[#ffb25f] shadow-[0_0_0_2px_rgba(255,178,95,0.12)]';
     return `
