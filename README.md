@@ -1,6 +1,6 @@
 <div align="center">
 
-# Node Calculator
+# Node Tycoon
 
 ### Editor visual de cálculos baseado em nós
 
@@ -19,11 +19,11 @@ Crie expressões matemáticas, operações geométricas e fluxos de cálculo con
 
 ## Sobre o projeto
 
-O **Node Calculator** é uma aplicação web para construção visual de cálculos. Em vez de escrever uma expressão completa em uma única linha, o usuário monta o raciocínio por meio de nós conectados.
+O **Node Tycoon** é uma aplicação web para construção visual de cálculos. Em vez de escrever uma expressão completa em uma única linha, o usuário monta o raciocínio por meio de nós conectados.
 
 Cada nó representa uma entrada, operação, função matemática, cálculo geométrico ou elemento de organização do fluxo. Quando os valores ou conexões são alterados, os resultados são recalculados e propagados automaticamente pela estrutura criada.
 
-O projeto funciona diretamente no navegador e foi desenvolvido com **HTML, CSS e JavaScript puro**, sem dependência de frameworks ou bibliotecas externas.
+O projeto funciona diretamente no navegador e foi desenvolvido com **HTML, CSS e JavaScript puro**. As únicas bibliotecas são o **Tailwind CSS**, compilado para um arquivo estático, e o **KaTeX**, que desenha as fórmulas.
 
 ## Demonstração
 
@@ -49,7 +49,6 @@ A demonstração é hospedada pelo **GitHub Pages** e corresponde à interface d
 - Controle de zoom e movimentação da área de trabalho.
 - Pontos de rota ajustáveis nas linhas de conexão.
 - Biblioteca de componentes organizada por categorias.
-- Sistema de favoritos armazenado localmente no navegador.
 - Exportação do fluxo completo como imagem PNG.
 - Interface responsiva para diferentes tamanhos de tela.
 - Suporte à preferência de redução de movimentos do sistema.
@@ -62,10 +61,11 @@ Nós responsáveis por fornecer valores ao restante do fluxo.
 
 | Nó | Função |
 |---|---|
-| Número inteiro | Cria de uma a quatro saídas com valores inteiros. |
-| Número decimal | Cria de uma a quatro saídas com valores decimais. |
+| Gerador | Fornece um valor em uma a quatro saídas; cada melhoria soma 0,5. |
+| Inversor | Conectado à entrada de inversão de um Gerador, torna o valor negativo. |
 | Constante PI | Fornece o valor da constante π. |
 | Constante de Euler | Fornece o valor da constante matemática *e*. |
+| Vetor | Transforma dois valores, X e Y, em um vetor. |
 
 ### Operações e funções
 
@@ -100,6 +100,9 @@ Nós que agrupam fórmulas de áreas, perímetros, volumes e distâncias.
 | Volume | Esfera, cubo, prisma trapezoidal, cilindro e cone. |
 | Hipotenusa | Calcula a hipotenusa a partir dos dois catetos. |
 | Distância entre pontos | Calcula a distância entre dois pontos em um plano cartesiano. |
+| Plano cartesiano | Desenha um ponto, uma reta ou uma parábola e mostra a posição, a raiz ou o vértice. |
+| Operação de vetores | Soma, subtração, multiplicação por número, produto escalar, produto vetorial e módulo. |
+| Campo vetorial | Aplica um campo de rotação, radial, sela ou espiral a um ponto recebido como vetor. |
 
 Os cálculos que dependem de π possuem uma entrada específica para a conexão do nó **Constante PI**. Essa restrição mantém o fluxo visualmente coerente e permite que a origem da constante seja identificada.
 
@@ -127,6 +130,8 @@ As linhas podem receber pontos de rota, permitindo organizar manualmente o camin
 | Ação | Controle |
 |---|---|
 | Mover a área de trabalho | Arrastar uma região vazia com o botão esquerdo ou central do mouse |
+| Mover nós e pontos de rota | Arrastar (movimento livre) |
+| Mover alinhado à grade | Segurar `Ctrl/Cmd` ou `Shift` durante o arraste |
 | Aplicar zoom | Roda do mouse ou botões `−` e `+` |
 | Selecionar vários nós | `Ctrl` ou `Cmd` + arrastar na área vazia |
 | Adicionar ou remover um nó da seleção | `Shift` + clique |
@@ -138,7 +143,10 @@ As linhas podem receber pontos de rota, permitindo organizar manualmente o camin
 | Refazer | `Ctrl/Cmd + Y` ou `Ctrl/Cmd + Shift + Z` |
 | Adicionar ponto de rota | Clique duplo sobre uma conexão |
 | Remover ponto de rota | `Ctrl/Cmd` + clique no ponto |
-| Desconectar uma porta ou linha | `Ctrl/Cmd` + clique |
+| Conectar | Arrastar de uma saída para uma entrada, ou o contrário |
+| Criar um nó já conectado | Arrastar um fio e soltar em uma área vazia |
+| Mover a ponta de um fio | `Ctrl/Cmd` + arrastar a porta conectada |
+| Desconectar uma porta ou linha | `Alt` + clique (na linha, `Ctrl/Cmd` + clique também funciona) |
 | Exportar o fluxo | Botão **Exportar PNG** |
 
 ## Exportação em PNG
@@ -147,21 +155,30 @@ A exportação gera uma imagem contendo os nós, os valores exibidos e as conex�
 
 Esse recurso permite registrar, apresentar ou compartilhar visualmente uma estrutura de cálculo criada no projeto.
 
-## Favoritos
-
-Qualquer componente da biblioteca pode ser marcado como favorito. Os itens selecionados passam a aparecer em uma seção de acesso rápido no topo da barra lateral.
-
-A lista de favoritos é salva no `localStorage` do navegador. Essa persistência é limitada às preferências da biblioteca e não representa um salvamento automático do fluxo montado na área de trabalho.
-
 ## Estrutura do projeto
 
 ```text
 NodeCalculator/
 ├── favicon.ico
 ├── index.html
-├── script.js
-└── style.css
+├── js/
+├── package.json
+├── style.css
+├── tailwind.config.js
+├── tailwind.css
+└── tests/
 ```
+
+### `tailwind.css`
+
+Arquivo gerado a partir das classes usadas em `index.html` e `js/`. Não edite à mão. Ao adicionar ou remover classes do Tailwind, gere-o de novo e versione o resultado:
+
+```bash
+npm install
+npm run build:css
+```
+
+Durante o desenvolvimento, `npm run watch:css` atualiza o arquivo a cada mudança.
 
 ### `index.html`
 
@@ -190,7 +207,7 @@ Concentra toda a apresentação visual:
 - adaptações para telas menores;
 - tratamento para usuários que preferem movimentos reduzidos.
 
-### `script.js`
+### `js/`
 
 Contém o funcionamento completo do editor:
 
@@ -202,7 +219,6 @@ Contém o funcionamento completo do editor:
 - desenho das linhas em SVG;
 - pontos de rota;
 - zoom e movimentação do canvas;
-- favoritos;
 - área de transferência interna;
 - histórico de alterações;
 - exportação do fluxo em PNG;
@@ -226,7 +242,6 @@ O `CanvasEngine` centraliza a coordenação da aplicação, mantendo:
 - o histórico;
 - a área de transferência;
 - a posição e o zoom da câmera;
-- os favoritos;
 - a avaliação do grafo;
 - a exportação visual.
 
@@ -237,9 +252,11 @@ Essa organização permite que novos tipos de cálculo sejam adicionados preserv
 - **HTML5** para a estrutura semântica da interface.
 - **CSS3** para o design, responsividade e estados visuais.
 - **JavaScript ES6+** para os componentes, cálculos e interações.
+- **Tailwind CSS** para as classes utilitárias, compilado com o Tailwind CLI.
+- **KaTeX** para a renderização das fórmulas, carregado por CDN.
 - **SVG** para o desenho dinâmico das conexões.
 - **Canvas API** para a geração da imagem exportada.
-- **Local Storage API** para armazenar os componentes favoritos.
+- **Local Storage API** para salvar o progresso do jogo.
 - **GitHub Pages** para a publicação da demonstração.
 
 ## Interface e responsividade
