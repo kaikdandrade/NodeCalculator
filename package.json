@@ -1,0 +1,11 @@
+{
+  "name": "node-tycoon",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -o tailwind.css --minify",
+    "watch:css": "tailwindcss -o tailwind.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.19"
+  }
+}
