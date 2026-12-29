@@ -245,13 +245,13 @@ class ShapeNode extends DiagramNode {
         this.shapes = shapes;
     }
 
-    shapeOptions() { return Object.entries(this.shapes).map(([value, shape]) => ({ value, label: shape.label })); }
+    variants() { return this.shapes; }
     currentShape() { return this.shapes[this.shape] || this.shapes[this.defaultShape]; }
 
     renderContent() {
         const shape = this.currentShape();
         const inputs = shape.inputs.map(input => inputPort(this.id, input.port, input.label, input.acceptType)).join('');
-        return selectRow(this.selectClass, this.selectLabel, this.shape, this.shapeOptions())
+        return selectRow(this.selectClass, this.selectLabel, this.shape, this.variantOptions())
             + this.renderDiagram()
             + inputs;
     }

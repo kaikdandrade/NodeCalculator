@@ -52,6 +52,7 @@ class CanvasEngine {
         buttons.forEach(button => {
             const type = button.dataset.type;
             button.className = DRAG_BTN_CLASS;
+            button.querySelector('span').innerHTML = nodeIcon(type);
             button.style.setProperty('--palette-accent', colorForType(type));
 
             const wrapper = document.createElement('div');

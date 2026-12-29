@@ -14,13 +14,13 @@ class OperationNode extends NodeComponent {
     }
 
     title() { return 'Processador'; }
-    operationOptions() { return Object.entries(this.operations).map(([value, operation]) => ({ value, label: operation.label })); }
+    variants() { return this.operations; }
 
     renderContent() {
         const inputs = Array.from({ length: this.inputCount }, (_, index) =>
             inputPort(this.id, `in${index + 1}`, `Valor ${String.fromCharCode(65 + index)}`)
         ).join('');
-        return selectRow('operation-select', 'Tipo de operação', this.operationType, this.operationOptions())
+        return selectRow('operation-select', 'Tipo de operação', this.operationType, this.variantOptions())
             + inputs
             + outputPort(this.id, 'out')
             + `<div class="${NODE_FOOTER_CLASS}">
@@ -153,9 +153,9 @@ class RoundingNode extends NodeComponent {
     }
 
     title() { return 'Arredondar'; }
-    modeOptions() { return Object.entries(this.modes).map(([value, mode]) => ({ value, label: mode.label })); }
+    variants() { return this.modes; }
     renderContent() {
-        return selectRow('rounding-select', 'Direção', this.roundingMode, this.modeOptions())
+        return selectRow('rounding-select', 'Direção', this.roundingMode, this.variantOptions())
             + inputPort(this.id, 'in', 'Número')
             + outputPort(this.id, 'out');
     }

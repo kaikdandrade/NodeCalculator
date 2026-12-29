@@ -88,11 +88,13 @@
         ui.refreshUI();
     };
 
-    /* ---------- Hooks no Engine (Compra, Tier, Zoom, Seleção, Fórmulas) ---------- */
+    NodeComponent.prototype.isVariantOwned = function (variant) { return state.ownsVariant(this.type, variant); };
+
+    /* ---------- Hooks no Engine (Compra, Zoom, Seleção, Fórmulas) ---------- */
     const originalGhostDrag = app.startGhostDrag.bind(app);
     app.startGhostDrag = (event, type) => {
-        if (!state.isUnlocked(type)) {
-            app.showToast(`Desbloqueie o Tier ${state.nodeTier(type)} para usar "${cfg.GAME_LABELS[type] || type}".`);
+        if (!state.ownsMachine(type)) {
+            ui.openShop(type);
             return;
         }
         originalGhostDrag(event, type);
@@ -101,8 +103,8 @@
     const originalCreate = app.createNode.bind(app);
     app.createNode = (type, x, y, options = {}) => {
         if (!app.isRestoring && !game.free) {
-            if (!state.isUnlocked(type)) {
-                app.showToast(`Desbloqueie o Tier ${state.nodeTier(type)} primeiro.`);
+            if (!state.ownsMachine(type)) {
+                app.showToast(`Compre "${cfg.GAME_LABELS[type]}" na Loja primeiro.`);
                 return null;
             }
             const price = state.nodePrice(type);
@@ -120,8 +122,8 @@
     app.paste = () => {
         const nodes = app.clipboard?.nodes || [];
         if (!nodes.length) return originalPaste();
-        if (nodes.some(data => !state.isUnlocked(data.type))) {
-            app.showToast('Alguns nós copiados pertencem a um Tier bloqueado.');
+        if (nodes.some(data => !state.ownsMachine(data.type))) {
+            app.showToast('Alguns nós copiados ainda não foram comprados na Loja.');
             return;
         }
         const extra = {};

@@ -56,6 +56,13 @@ class NodeComponent {
         return Number(value.toFixed(4)).toString().replace('.', ',');
     }
 
+    // Tipos do nó (figuras, operações...); o primeiro é o que vem com a máquina
+    variants() { return {}; }
+    isVariantOwned() { return true; }
+    variantOptions() {
+        return Object.entries(this.variants()).map(([value, { label }]) => ({ value, label, locked: !this.isVariantOwned(value) }));
+    }
+
     exportState() { return {}; }
     importState() {}
     serialize() { return { type: this.type, x: this.x, y: this.y, state: this.exportState() }; }

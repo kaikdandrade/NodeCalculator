@@ -13,12 +13,8 @@
         <div class="brand flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
             <div class="flex items-center gap-2 min-w-0">
                 <span class="brand-mark grid w-6 h-6 flex-[0_0_24px] place-items-center rounded bg-[#232d42] border border-[#3a4866] text-[12px] font-extrabold text-[#f59e0b]" aria-hidden="true">N</span>
-                <div class="flex min-w-0 flex-col leading-none">
-                    <strong class="text-[12px] font-bold tracking-tight text-[#e6edf8]">Node Tycoon</strong>
-                    <small class="text-[#7c8ba8] text-[9px] truncate mt-0.5">Fábrica de fórmulas</small>
-                </div>
+                <strong class="text-[12px] font-bold tracking-tight text-[#e6edf8]">Node Tycoon</strong>
             </div>
-            <span id="brandTierBadge" class="py-0.5 px-1.5 rounded bg-[#f59e0b]/15 border border-[#f59e0b]/40 text-[#fbbf24] text-[9px] font-mono font-bold uppercase">T1</span>
         </div>
         <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
             <div class="flex items-center gap-2">
@@ -55,18 +51,14 @@
             ${heroIcon('trophy', 'w-[18px] h-[18px]')}
             <span id="questsBadge" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#34d399] shadow-[0_0_6px_#34d399]"></span>
         </button>
-        <button id="btnOpenUpgrades" class="${railBtnClass} [&.active]:border-[#60a5fa] [&.active]:text-[#60a5fa] [&.active]:bg-[#60a5fa]/10" type="button" title="Aprimoramentos">
-            ${heroIcon('arrowUp', 'w-[18px] h-[18px]')}
+        <button id="btnOpenShop" class="${railBtnClass} [&.active]:border-[#60a5fa] [&.active]:text-[#60a5fa] [&.active]:bg-[#60a5fa]/10" type="button" title="Loja">
+            ${heroIcon('shoppingBag', 'w-[18px] h-[18px]')}
         </button>
         <button id="btnOpenPrestige" class="${railBtnClass} [&.active]:border-[#e879f9] [&.active]:text-[#e879f9] [&.active]:bg-[#e879f9]/10" type="button" title="Prestígio">
             ${heroIcon('sparkles', 'w-[18px] h-[18px]')}
             <span id="prestigeBadge" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#e879f9] shadow-[0_0_6px_#e879f9]"></span>
         </button>
-        <div class="h-px bg-[#283248] my-0.5"></div>
-        <button id="gameTierBtn" class="${railBtnClass} text-[#34d399]" type="button" title="Desbloquear próximo Tier">
-            ${heroIcon('lockOpen', 'w-[18px] h-[18px]')}
-            <small id="gameTierCost" class="absolute -bottom-1 right-0.5 px-1 rounded bg-[#111622] border border-[#2c364d] font-mono text-[8px] text-[#34d399] font-bold">T2</small>
-        </button>`;
+`;
     document.getElementById('workspace').appendChild(rightRail);
 
     /* ---------- Controles de Zoom & Excluir (Inferior Direito) ---------- */
@@ -96,7 +88,7 @@
     const syncRailButtons = () => {
         rightRail.querySelector('#btnOpenOrders').classList.toggle('active', activeDrawer === 'orders');
         rightRail.querySelector('#btnOpenQuests').classList.toggle('active', activeDrawer === 'quests');
-        rightRail.querySelector('#btnOpenUpgrades').classList.toggle('active', activeDrawer === 'upgrades');
+        rightRail.querySelector('#btnOpenShop').classList.toggle('active', activeDrawer === 'shop');
         rightRail.querySelector('#btnOpenPrestige').classList.toggle('active', activeDrawer === 'prestige');
     };
     const openDrawer = type => {
@@ -113,6 +105,63 @@
         drawer.classList.remove('translate-x-0');
         syncRailButtons();
     };
+
+    /* ---------- Loja ---------- */
+    let shopTab = 'machines';
+
+    const updateShopButtons = () => drawer.querySelectorAll('[data-cost]').forEach(button => {
+        button.disabled = (button.dataset.buy === 'gem' ? game.gems : game.money) < Number(button.dataset.cost);
+    });
+
+    // Abre a Loja na máquina pedida
+    const openShop = type => {
+        shopTab = 'machines';
+        if (activeDrawer === 'shop') renderDrawer();
+        else openDrawer('shop');
+        const card = drawer.querySelector(`[data-machine="${type}"]`);
+        card?.scrollIntoView({ block: 'center' });
+        card?.animate([{ backgroundColor: 'rgba(96, 165, 250, .3)' }, { backgroundColor: 'transparent' }], 900);
+    };
+
+    const purchases = {
+        machine: ({ key }) => state.buyMachine(key) && `${cfg.GAME_LABELS[key]} disponível no menu!`,
+        variant: ({ key, variant }) => {
+            if (!state.buyVariant(key, variant)) return null;
+            const { label } = app.instantiateNode(key, 'shop', 0, 0).variants()[variant];
+            // Libera o tipo nos nós que já estão no mapa
+            app.nodes.forEach(node => {
+                const option = node.type === key && node.element.querySelector(`.node-select option[value="${variant}"]`);
+                if (option) Object.assign(option, { disabled: false, textContent: label });
+            });
+            return `${label} disponível em ${cfg.GAME_LABELS[key]}!`;
+        },
+        money: ({ key }) => {
+            if (game.levels[key] >= (cfg.UPGRADES[key].max ?? Infinity) || !state.spend(state.upgradeCost(key))) return null;
+            game.levels[key] += 1;
+            app.calculateGraph();
+            return `${cfg.UPGRADES[key].name} → nível ${game.levels[key]}`;
+        },
+        gem: ({ key }) => {
+            if (!state.spendGems(state.gemUpgradeCost(key))) return null;
+            game.levels[key] += 1;
+            return `${cfg.GEM_UPGRADES[key].name} → nível ${game.levels[key]}`;
+        }
+    };
+
+    drawer.addEventListener('click', event => {
+        const tab = event.target.closest('[data-shop-tab]');
+        if (tab) {
+            shopTab = tab.dataset.shopTab;
+            renderDrawer();
+            return;
+        }
+        const button = event.target.closest('[data-buy]');
+        const message = button && purchases[button.dataset.buy](button.dataset);
+        if (!message) return;
+        app.showToast(message);
+        refreshUI();
+    });
+
     drawer.querySelector('#gameDrawerClose').addEventListener('click', closeDrawer);
     window.addEventListener('keydown', event => { if (event.key === 'Escape' && activeDrawer) closeDrawer(); });
 
@@ -233,69 +282,60 @@
                     refreshUI();
                 });
             });
-        } else if (activeDrawer === 'upgrades') {
-            titleEl.innerHTML = `${heroIcon('arrowUp', 'w-4 h-4 text-[#60a5fa]')}<span>Aprimoramentos</span>`;
-            const moneyCards = Object.entries(cfg.UPGRADES).map(([key, u]) => {
-                const maxed = u.max && game.levels[key] >= u.max;
-                const cost = state.upgradeCost(key);
-                const disabled = maxed || game.money < cost;
+        } else if (activeDrawer === 'shop') {
+            titleEl.innerHTML = `${heroIcon('shoppingBag', 'w-4 h-4 text-[#60a5fa]')}<span>Loja</span>`;
+            const buyClass = 'shrink-0 py-1 px-2 rounded border font-mono text-[11px] font-bold tabular-nums cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed';
+            const moneyClass = `${buyClass} border-[#34d399]/50 bg-[#34d399]/10 text-[#34d399] enabled:hover:bg-[#34d399]/25`;
+            const gemClass = `${buyClass} border-[#38bdf8]/50 bg-[#38bdf8]/10 text-[#38bdf8] enabled:hover:bg-[#38bdf8]/25`;
+            const heading = (text, color) => `<div class="pt-3 pb-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em]" style="color: ${color}">${text}</div>`;
+
+            const machineCard = type => {
+                const owned = state.ownsMachine(type);
+                const name = cfg.GAME_LABELS[type];
+                const variants = Object.entries(app.instantiateNode(type, 'shop', 0, 0).variants());
+                const chips = variants.map(([variant, { label }]) => (state.ownsVariant(type, variant)
+                    ? `<span class="flex items-center gap-1 py-1 px-2 rounded bg-[#1a2234] border border-[#2c364d] text-[11px] text-[#8b9bb8]">${inlineIcon('check')}${label}</span>`
+                    : `<button class="flex items-center gap-1.5 py-1 px-2 rounded bg-[#1b2233] border border-[#34d399]/40 text-[11px] text-[#e6edf8] cursor-pointer transition-colors enabled:hover:bg-[#34d399]/15 disabled:opacity-45 disabled:cursor-not-allowed" type="button" data-buy="variant" data-key="${type}" data-variant="${variant}" data-cost="${state.variantPrice(type, variant)}">${label}<strong class="font-mono text-[#34d399]">${fmt(state.variantPrice(type, variant))}</strong></button>`)).join('');
                 return `
-                    <button class="up-money-btn flex items-center justify-between gap-3 w-full py-2.5 px-1 text-left cursor-pointer transition-colors enabled:hover:bg-white/[0.03] disabled:opacity-45 disabled:cursor-not-allowed" data-key="${key}" ${disabled ? 'disabled' : ''}>
-                        <div>
-                            <div class="flex items-center gap-2"><strong class="text-xs font-bold text-[#e6edf8]">${u.name}</strong><span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1f283b] border border-[#2c364d] text-[#60a5fa]">Nv ${game.levels[key]}</span></div>
-                            <small class="text-[11px] text-[#8b9bb8]">${u.desc}</small>
+                    <div class="py-2.5 px-1 space-y-2" data-machine="${type}">
+                        <div class="flex items-center gap-2.5">
+                            <span class="grid w-8 h-8 flex-[0_0_32px] place-items-center rounded border" style="color: ${colorForType(type)}; border-color: ${colorForType(type)}55; background: ${colorForType(type)}1f">${nodeIcon(type)}</span>
+                            <div class="min-w-0 flex-1">
+                                <strong class="block text-xs font-bold text-[#e6edf8]">${name}</strong>
+                                ${!owned && variants.length ? `<small class="text-[10.5px] text-[#8b9bb8]">Vem com ${variants[0][1].label}</small>` : ''}
+                            </div>
+                            ${owned
+                                ? `<span class="shrink-0 text-[11px] font-bold text-[#34d399]">${inlineIcon('check')} Comprado</span>`
+                                : `<button class="${moneyClass}" type="button" data-buy="machine" data-key="${type}" data-cost="${state.machinePrice(type)}" aria-label="Comprar ${name}">${fmt(state.machinePrice(type))}</button>`}
                         </div>
-                        <span class="shrink-0 py-1 px-2 rounded border border-[#34d399]/50 bg-[#34d399]/10 font-mono text-[11px] font-bold text-[#34d399] tabular-nums">${maxed ? 'MAX' : fmt(cost)}</span>
-                    </button>`;
-            }).join('');
+                        ${owned && chips ? `<div class="flex flex-wrap gap-1.5">${chips}</div>` : ''}
+                    </div>`;
+            };
 
-            const gemCards = Object.entries(cfg.GEM_UPGRADES).map(([key, u]) => {
-                const maxed = u.max && game.levels[key] >= u.max;
-                const cost = state.gemUpgradeCost(key);
-                const disabled = maxed || game.gems < cost;
+            const upgradeCard = (kind, key, upgrade, cost) => {
+                const maxed = upgrade.max && game.levels[key] >= upgrade.max;
                 return `
-                    <button class="up-gem-btn flex items-center justify-between gap-3 w-full py-2.5 px-1 text-left cursor-pointer transition-colors enabled:hover:bg-white/[0.03] disabled:opacity-45 disabled:cursor-not-allowed" data-key="${key}" ${disabled ? 'disabled' : ''}>
+                    <div class="flex items-center justify-between gap-3 py-2.5 px-1">
                         <div>
-                            <div class="flex items-center gap-2"><strong class="text-xs font-bold text-[#e6edf8]">${u.name}</strong><span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1f283b] border border-[#2c364d] text-[#38bdf8]">Nv ${game.levels[key]}</span></div>
-                            <small class="text-[11px] text-[#8b9bb8]">${u.desc}</small>
+                            <div class="flex items-center gap-2"><strong class="text-xs font-bold text-[#e6edf8]">${upgrade.name}</strong><span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1f283b] border border-[#2c364d] text-[#9fb0d3]">Nv ${game.levels[key]}</span></div>
+                            <small class="text-[11px] text-[#8b9bb8]">${upgrade.desc}</small>
                         </div>
-                        <span class="shrink-0 py-1 px-2 rounded border border-[#38bdf8]/50 bg-[#38bdf8]/10 font-mono text-[11px] font-bold text-[#38bdf8] tabular-nums">${maxed ? 'MAX' : gemLabel(cost)}</span>
-                    </button>`;
-            }).join('');
+                        <button class="${kind === 'gem' ? gemClass : moneyClass}" type="button" data-buy="${kind}" data-key="${key}" data-cost="${maxed ? Infinity : cost}" aria-label="Comprar ${upgrade.name}">${maxed ? 'MAX' : kind === 'gem' ? gemLabel(cost) : fmt(cost)}</button>
+                    </div>`;
+            };
 
-            bodyEl.innerHTML = `
-                <div class="pb-2">
-                    <div class="py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#34d399]">${inlineIcon('banknotes')} Dinheiro</div>
-                    <div class="divide-y divide-[#232c3f]">${moneyCards}</div>
-                </div>
-                <div class="pt-2">
-                    <div class="py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#38bdf8]">${inlineIcon('gem')} Gemas (permanentes)</div>
-                    <div class="divide-y divide-[#232c3f]">${gemCards}</div>
-                </div>`;
+            const tab = (id, label) => `<button class="flex-1 py-1.5 rounded border text-[11px] font-bold cursor-pointer transition-colors ${shopTab === id ? 'bg-[#60a5fa]/15 border-[#60a5fa] text-[#bfdbfe]' : 'bg-[#1b2233] border-[#2c364d] text-[#8b9bb8] hover:text-white'}" type="button" data-shop-tab="${id}" aria-pressed="${shopTab === id}">${label}</button>`;
+            const machines = [['input', 'Núcleo'], ['calculation', 'Processadores'], ['geometry', 'Conversores']].map(([category, label]) => `
+                ${heading(label, CATEGORY_COLORS[category])}
+                <div class="divide-y divide-[#232c3f]">${Object.keys(cfg.GAME_LABELS).filter(type => categoryForType(type) === category).map(machineCard).join('')}</div>`).join('');
+            const upgrades = `
+                ${heading(`${inlineIcon('banknotes')} Dinheiro`, '#34d399')}
+                <div class="divide-y divide-[#232c3f]">${Object.entries(cfg.UPGRADES).map(([key, upgrade]) => upgradeCard('money', key, upgrade, state.upgradeCost(key))).join('')}</div>
+                ${heading(`${inlineIcon('gem')} Gemas (permanentes)`, '#38bdf8')}
+                <div class="divide-y divide-[#232c3f]">${Object.entries(cfg.GEM_UPGRADES).map(([key, upgrade]) => upgradeCard('gem', key, upgrade, state.gemUpgradeCost(key))).join('')}</div>`;
 
-            bodyEl.querySelectorAll('.up-money-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const key = btn.dataset.key;
-                    const u = cfg.UPGRADES[key];
-                    if (u.max && game.levels[key] >= u.max) return;
-                    if (!state.spend(state.upgradeCost(key))) return;
-                    game.levels[key] += 1;
-                    app.calculateGraph();
-                    app.showToast(`${u.name} → nível ${game.levels[key]}`);
-                    refreshUI();
-                });
-            });
-            bodyEl.querySelectorAll('.up-gem-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const key = btn.dataset.key;
-                    const u = cfg.GEM_UPGRADES[key];
-                    if (u.max && game.levels[key] >= u.max) return;
-                    if (!state.spendGems(state.gemUpgradeCost(key))) return;
-                    game.levels[key] += 1;
-                    app.showToast(`${u.name} → nível ${game.levels[key]}`);
-                    refreshUI();
-                });
-            });
+            bodyEl.innerHTML = `<div><div class="flex gap-1.5">${tab('machines', 'Máquinas')}${tab('upgrades', 'Melhorias')}</div>${shopTab === 'machines' ? machines : upgrades}</div>`;
+            updateShopButtons();
         } else if (activeDrawer === 'prestige') {
             titleEl.innerHTML = `${heroIcon('sparkles', 'w-4 h-4 text-[#e879f9]')}<span>Prestígio</span>`;
             const req = state.prestigeRequirement();
@@ -331,7 +371,7 @@
                     <div class="font-bold text-white">Recompensas ao prestigiar:</div>
                     <div>• Multiplicador permanente sobe para <strong class="font-mono text-[#34d399]">×${nextMult}</strong></div>
                     <div>• Bônus de <strong class="font-mono text-[#38bdf8]">+${gemLabel(gemBonus)}</strong></div>
-                    <div class="pt-1 text-[#7c8ba8] text-[10.5px]">Reinicia dinheiro, nós, Tiers e melhorias de dinheiro. Mantém Gemas, melhorias de Gema e Prestígio.</div>
+                    <div class="pt-1 text-[#7c8ba8] text-[10.5px]">Reinicia dinheiro, nós, máquinas compradas e melhorias de dinheiro. Mantém Gemas, melhorias de Gema e Prestígio.</div>
                 </div>
                 <div class="pt-3">
                     <button id="doPrestigeBtn" type="button" class="w-full py-2.5 px-4 rounded font-mono font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors ${canPrestige ? 'bg-[#e879f9]/20 border border-[#e879f9] text-[#f5d0ff] hover:bg-[#e879f9]/30' : 'bg-[#1a2234] border border-[#2c364d] text-[#647494] cursor-not-allowed'}" ${!canPrestige ? 'disabled' : ''}>
@@ -345,7 +385,7 @@
                 game.gems += gemBonus;
                 game.money = 0; game.totalEarned = 0; game.lastIncome = 0;
                 game.levels.value = 0; game.levels.speed = 0; game.levels.multiplier = 0;
-                game.unlockedTier = 1;
+                game.owned.clear();
                 game.boostActive = false;
                 state.loadStarter();
                 app.showToast(`Prestígio ${game.prestige} alcançado! +${gemBonus} gemas`);
@@ -357,7 +397,7 @@
     /* ---------- Eventos de UI ---------- */
     rightRail.querySelector('#btnOpenOrders').addEventListener('click', () => openDrawer('orders'));
     rightRail.querySelector('#btnOpenQuests').addEventListener('click', () => openDrawer('quests'));
-    rightRail.querySelector('#btnOpenUpgrades').addEventListener('click', () => openDrawer('upgrades'));
+    rightRail.querySelector('#btnOpenShop').addEventListener('click', () => openDrawer('shop'));
     rightRail.querySelector('#btnOpenPrestige').addEventListener('click', () => openDrawer('prestige'));
 
     bottomRightDock.querySelector('#utilZoomOut').addEventListener('click', () => app.zoomBy(-0.1));
@@ -370,15 +410,6 @@
         refreshUI();
     });
 
-    rightRail.querySelector('#gameTierBtn').addEventListener('click', () => {
-        const nextTier = cfg.TIERS.find(tier => tier.level === game.unlockedTier + 1);
-        if (!nextTier) return;
-        if (!state.spend(nextTier.cost)) { app.showToast(`Tier ${nextTier.level} (${nextTier.name}) custa ${fmt(nextTier.cost)}.`); return; }
-        game.unlockedTier = nextTier.level;
-        app.showToast(`Tier ${nextTier.level} (${nextTier.name}) desbloqueado!`);
-        refreshUI();
-    });
-
     /* ---------- Ícones Heroicons na Tabbar & Rótulos ---------- */
     const tabIconMap = { input: 'bolt', calculation: 'cog', geometry: 'cube' };
     document.querySelectorAll('#tabbar .tab-btn').forEach(btn => {
@@ -386,8 +417,6 @@
         const firstSpan = btn.querySelector('span');
         if (iconName && firstSpan) firstSpan.innerHTML = heroIcon(iconName, 'w-3.5 h-3.5');
     });
-    const orderPaletteSpan = document.querySelector('.drag-btn[data-type="order"] > span');
-    if (orderPaletteSpan) orderPaletteSpan.innerHTML = heroIcon('clipboard', 'w-3.5 h-3.5');
 
     /* ---------- Rótulos na Tabbar ---------- */
     document.title = 'Node Tycoon';
@@ -436,9 +465,6 @@
         setHtml(topLeftHud.querySelector('#gameIncome'), `+${fmt(game.lastIncome)}/c${game.boostActive ? ` ${inlineIcon('bolt')}2×` : ''}`);
         setHtml(topLeftHud.querySelector('#gameGems'), fmt(game.gems));
 
-        const tierBadge = document.getElementById('brandTierBadge');
-        if (tierBadge) tierBadge.textContent = `T${game.unlockedTier}`;
-
         const hasReadyOrder = cfg.ORDERS.some(o => state.isOrderReadyToClaim(o));
         rightRail.querySelector('#ordersBadge').classList.toggle('hidden', !hasReadyOrder);
 
@@ -457,21 +483,9 @@
             boostBtn.innerHTML = heroIcon(game.boostActive ? 'pause' : 'play', 'w-3.5 h-3.5');
         }
 
-        const tierBtn = rightRail.querySelector('#gameTierBtn');
-        const nextTier = cfg.TIERS.find(tier => tier.level === game.unlockedTier + 1);
-        if (nextTier) {
-            tierBtn.disabled = game.money < nextTier.cost;
-            tierBtn.title = `Desbloquear Tier ${nextTier.level}: ${nextTier.name} (${fmt(nextTier.cost)})`;
-            rightRail.querySelector('#gameTierCost').textContent = `T${nextTier.level}`;
-        } else {
-            tierBtn.disabled = true;
-            tierBtn.title = 'Todos os Tiers desbloqueados';
-            rightRail.querySelector('#gameTierCost').textContent = 'MAX';
-        }
-
         document.querySelectorAll('.drag-btn').forEach(button => {
             const type = button.dataset.type;
-            const unlocked = state.isUnlocked(type);
+            const unlocked = state.ownsMachine(type);
             const price = state.nodePrice(type);
             let tag = button.querySelector('.price-tag');
             if (!tag) {
@@ -480,11 +494,12 @@
                 button.appendChild(tag);
             }
             if (!unlocked) {
-                setHtml(tag, `${inlineIcon('lockClosed')} T${state.nodeTier(type)}`);
-                button.classList.add('unaffordable', 'opacity-40', 'cursor-not-allowed');
+                setHtml(tag, `${inlineIcon('lockClosed')} Loja`);
+                button.classList.remove('unaffordable');
+                button.classList.add('opacity-50');
             } else {
                 setHtml(tag, fmt(price));
-                button.classList.remove('opacity-40', 'cursor-not-allowed');
+                button.classList.remove('opacity-50');
                 button.classList.toggle('unaffordable', game.money < price);
             }
         });
@@ -524,14 +539,15 @@
 
         if (activeDrawer) {
             const ordProg = cfg.ORDERS.map(order => `${state.getOrderGoal(order).stage}:${state.getOrderProgress(order.id)}`).join();
-            // Os pedidos não dependem do dinheiro, que muda a cada entrega
-            const snapshotKey = `${activeDrawer}|${activeDrawer === 'orders' ? '' : Math.floor(game.money)}|${game.gems}|${game.unlockedTier}|${game.prestige}|${ordProg}|${game.completedOrders.size}|${game.claimedQuests.size}|${hasReadyOrder}`;
+            // Pedidos e Loja não são refeitos pelo dinheiro, que muda a cada entrega
+            const snapshotKey = `${activeDrawer}|${['orders', 'shop'].includes(activeDrawer) ? '' : Math.floor(game.money)}|${Object.values(game.levels)}|${game.gems}|${game.owned.size}|${game.prestige}|${ordProg}|${game.completedOrders.size}|${game.claimedQuests.size}|${hasReadyOrder}`;
             if (drawer.dataset.renderKey !== snapshotKey) {
                 drawer.dataset.renderKey = snapshotKey;
                 renderDrawer();
             }
+            updateShopButtons();
         }
     };
 
-    window.GameUI = { refreshUI, floatText, pulseNode, bottomRightDock };
+    window.GameUI = { refreshUI, openShop, floatText, pulseNode, bottomRightDock };
 })();

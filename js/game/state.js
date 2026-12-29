@@ -11,7 +11,9 @@
         lastIncome: 0,
         prestige: 0,
         levels: { value: 0, speed: 0, multiplier: 0, gemMult: 0 },
-        unlockedTier: 1,
+        // Comprados na Loja: 'area' é a máquina, 'area:square' é um tipo dela
+        owned: new Set(),
+        machineCount: () => [...game.owned].filter(key => !key.includes(':')).length,
         claimedQuests: new Set(),
         completedOrders: new Set(),
         orderProgress: {},
@@ -24,8 +26,20 @@
         free: false
     };
 
-    const nodeTier = type => cfg.TIERS.find(tier => tier.types.includes(type))?.level || 1;
-    const isUnlocked = type => nodeTier(type) <= game.unlockedTier;
+    const machinePrice = type => cfg.MACHINE_PRICES[type] ?? 0;
+    const variantPrice = (type, variant) => cfg.VARIANT_PRICES[type]?.[variant] ?? 0;
+    const ownsMachine = type => !machinePrice(type) || game.owned.has(type);
+    const ownsVariant = (type, variant) => !variantPrice(type, variant) || game.owned.has(`${type}:${variant}`);
+    const buyMachine = type => {
+        if (ownsMachine(type) || !spend(machinePrice(type))) return false;
+        game.owned.add(type);
+        return true;
+    };
+    const buyVariant = (type, variant) => {
+        if (!ownsMachine(type) || ownsVariant(type, variant) || !spend(variantPrice(type, variant))) return false;
+        game.owned.add(`${type}:${variant}`);
+        return true;
+    };
     const numberValue = () => 1 + game.levels.value;
     const tickMs = () => Math.max(150, Math.round(1000 * Math.pow(0.88, game.levels.speed)));
     const toggleBoost = () => {
@@ -105,13 +119,13 @@
     const save = () => {
         try {
             localStorage.setItem(cfg.SAVE_KEY, JSON.stringify({
-                version: 2,
+                version: 3,
                 money: game.money,
                 gems: game.gems,
                 totalEarned: game.totalEarned,
                 prestige: game.prestige,
                 levels: game.levels,
-                unlockedTier: game.unlockedTier,
+                owned: [...game.owned],
                 claimedQuests: [...game.claimedQuests],
                 completedOrders: [...game.completedOrders],
                 orderProgress: game.orderProgress,
@@ -154,6 +168,18 @@
         });
     };
 
+    // Até a versão 2, as máquinas eram liberadas por Tier, já com todos os tipos
+    const LEGACY_TIERS = [
+        [],
+        ['inverter', 'percentage', 'average', 'minimum', 'maximum', 'absolute', 'round'],
+        ['pi', 'euler', 'modulo', 'sqrt', 'root', 'sine', 'cosine', 'tangent', 'vector', 'vectorOperation'],
+        ['power', 'log', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d', 'vectorField']
+    ];
+    const ownedFromTier = tier => ['operation', ...LEGACY_TIERS.slice(0, tier).flat()].flatMap(type => [
+        ...(machinePrice(type) ? [type] : []),
+        ...Object.keys(cfg.VARIANT_PRICES[type] || {}).map(variant => `${type}:${variant}`)
+    ]);
+
     const loadSaved = () => {
         try {
             const data = JSON.parse(localStorage.getItem(cfg.SAVE_KEY) || 'null');
@@ -162,7 +188,7 @@
                 game.gems = Number(data.gems) || 0;
                 game.totalEarned = Number(data.totalEarned) || 0;
                 game.prestige = Math.max(0, Number(data.prestige) || 0);
-                game.unlockedTier = Math.max(1, Math.min(4, Number(data.unlockedTier) || 1));
+                (Array.isArray(data.owned) ? data.owned : ownedFromTier(Number(data.unlockedTier) || 1)).forEach(key => game.owned.add(key));
                 if (Array.isArray(data.claimedQuests)) data.claimedQuests.forEach(id => game.claimedQuests.add(id));
                 if (Array.isArray(data.completedOrders)) data.completedOrders.forEach(id => game.completedOrders.add(id));
                 if (data.orderStages && typeof data.orderStages === 'object') game.orderStages = { ...data.orderStages };
@@ -184,7 +210,7 @@
 
     window.game = game;
     window.GameState = {
-        game, nodeTier, isUnlocked, numberValue, tickMs, toggleBoost, tickBoost,
+        game, machinePrice, variantPrice, ownsMachine, ownsVariant, buyMachine, buyVariant, numberValue, tickMs, toggleBoost, tickBoost,
         prestigeMult, prestigeRequirement, prestigeGemReward,
         moneyMult, upgradeCost, gemUpgradeCost, countType, nodePrice,
         nodeUpgradeCost, outputGemCost, inputGemCost, spend, spendGems,

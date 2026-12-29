@@ -17,12 +17,23 @@ window.GameConfig = {
         result: 50
     },
 
-    TIERS: [
-        { level: 1, name: 'Básico', cost: 0, types: ['number', 'order', 'operation', 'result'] },
-        { level: 2, name: 'Expansão', cost: 120, types: ['inverter', 'percentage', 'average', 'minimum', 'maximum', 'absolute', 'round'] },
-        { level: 3, name: 'Alta Energia', cost: 850, types: ['pi', 'euler', 'modulo', 'sqrt', 'root', 'sine', 'cosine', 'tangent', 'vector', 'vectorOperation'] },
-        { level: 4, name: 'Reatores', cost: 4500, types: ['power', 'log', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d', 'vectorField'] }
-    ],
+    // Preço na Loja para liberar a máquina; as que não estão aqui já começam liberadas
+    MACHINE_PRICES: {
+        absolute: 30, round: 30, minimum: 40, maximum: 40, inverter: 60, average: 60, percentage: 80,
+        modulo: 150, sqrt: 200, pi: 250, euler: 250, sine: 300, cosine: 300, vector: 300, root: 350, tangent: 350, vectorOperation: 600,
+        hypotenuse: 800, log: 900, distance2d: 1000, perimeter: 1000, area: 1200, power: 1200, volume: 2000, vectorField: 2500
+    },
+
+    // Tipos vendidos na Loja; o que não está aqui vem junto com a máquina
+    VARIANT_PRICES: {
+        operation: { subtract: 30, multiply: 60, divide: 120 },
+        round: { down: 30 },
+        vectorOperation: { subtract: 200, scale: 300, magnitude: 300, dot: 500, cross: 600 },
+        area: { square: 300, rectangle: 500, triangle: 600, rhombus: 700, parallelogram: 700, trapezoid: 900, ellipse: 1200 },
+        perimeter: { square: 250, rectangle: 400, rhombus: 400, triangle: 500, parallelogram: 500, trapezoid: 800, regularPolygon: 1000 },
+        volume: { cube: 500, cylinder: 1000, cone: 1200, trapezoidalPrism: 1600 },
+        vectorField: { radial: 800, saddle: 1000, spiral: 1500 }
+    },
 
     GAME_LABELS: {
         number: 'Gerador',
@@ -101,12 +112,12 @@ window.GameConfig = {
         { id: 'q2',  title: 'Fábrica Conectada',  desc: 'Tenha 3 nós no fluxo',                money: 40,  progress: () => window.app.nodes.size, target: 3 },
         { id: 'q3',  title: 'Energia Máxima',     desc: 'Ative o booster de 2×',           money: 60,  progress: g => g.overclockCount,   target: 1 },
         { id: 'q4',  title: 'Entrega Elaborada',  desc: 'Entregue combinando 2+ tipos de nós', money: 80,  progress: g => g.maxChainTypes,    target: 2 },
-        { id: 'q5',  title: 'Nova Tecnologia',    desc: 'Desbloqueie o Tier 2',                money: 150,  progress: g => g.unlockedTier,     target: 2 },
+        { id: 'q5',  title: 'Nova Tecnologia',    desc: 'Compre uma máquina na Loja',           money: 150,  progress: g => g.machineCount(),   target: 1 },
         { id: 'q6',  title: 'Número Irracional',  desc: 'Entregue um fluxo com √, π ou e',     money: 600, progress: g => g.irrationalCount,  target: 1 },
         { id: 'q7',  title: 'Cadeia Complexa',    desc: 'Entregue combinando 3+ tipos de nós', money: 900, progress: g => g.maxChainTypes,    target: 3 },
-        { id: 'q8',  title: 'Alta Voltagem',      desc: 'Desbloqueie o Tier 3',                money: 1500, progress: g => g.unlockedTier,     target: 3 },
+        { id: 'q8',  title: 'Alta Voltagem',      desc: 'Compre 10 máquinas na Loja',           money: 1500, progress: g => g.machineCount(),   target: 10 },
         { id: 'q9',  title: 'Entrega Suprema',    desc: 'Entregue combinando 4+ tipos de nós', money: 5000, progress: g => g.maxChainTypes,    target: 4 },
-        { id: 'q10', title: 'Reatores Nucleares', desc: 'Desbloqueie o Tier 4',                money: 8000, progress: g => g.unlockedTier,     target: 4 }
+        { id: 'q10', title: 'Parque Industrial',  desc: 'Compre 20 máquinas na Loja',           money: 8000, progress: g => g.machineCount(),   target: 20 }
     ],
 
     // Entregas de cada etapa; as gemas do pedido saem ao resgatar a última
