@@ -196,7 +196,7 @@ class DiagramNode extends NodeComponent {
             <div class="shape-diagram ${this.type === 'perimeter' ? 'is-perimeter text-[#f59e0b]' : 'text-[#38bdf8]'} bg-[#0e131e] border-b border-[#252f45]">
                 <svg viewBox="0 0 180 68" class="shape-drawing block w-full h-[76px] px-2 py-1.5" aria-hidden="true"></svg>
                 <div class="flex items-center justify-between gap-2 py-1.5 px-3 border-t border-[#252f45] bg-[#121722]">
-                    <span class="text-[#c8d2e7] text-[11px] font-semibold">Resultado</span>
+                    <span class="text-[#c8d2e7] text-[11px] font-semibold">${this.resultLabel()}</span>
                     <strong class="shape-total min-w-0 truncate font-mono text-[15px] font-extrabold leading-[1.2] tabular-nums">—</strong>
                 </div>
             </div>`;
@@ -220,6 +220,7 @@ class DiagramNode extends NodeComponent {
         if (!document.hidden && this.onScreen !== false && performance.now() - this.playedAt >= 950) this.playDrawing();
     }
 
+    resultLabel() { return 'Resultado'; }
     resultText(out) { return out > 0 ? (out >= 1e6 ? fmt(out) : this.format(out)) : '—'; }
 
     // Redesenha só quando algum valor muda

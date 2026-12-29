@@ -21,13 +21,10 @@
     const TEXT_PRECEDENCE = { modulo: 0, root: 0, average: 2, percentage: 2, power: 3, sqrt: 3, hypotenuse: 3 };
     const LATEX_PRECEDENCE = { modulo: 0, average: 3, percentage: 2, power: 3 };
 
-    const VECTOR_PRECEDENCE = { add: 1, subtract: 1, scale: 2, dot: 2, cross: 2 };
-
     const isNegative = node => node instanceof NumberNode && node.emitValue() < 0;
-    const textPrecedence = node => (isNegative(node) ? 0 : node?.type === 'vectorOperation' ? VECTOR_PRECEDENCE[node.shape] : node?.type === 'operation' ? OPERATION_PRECEDENCE[node.operationType] : TEXT_PRECEDENCE[node?.type]) ?? 4;
+    const textPrecedence = node => (isNegative(node) ? 0 : node?.type === 'operation' ? OPERATION_PRECEDENCE[node.operationType] : TEXT_PRECEDENCE[node?.type]) ?? 4;
     const latexPrecedence = node => {
         if (isNegative(node)) return 0;
-        if (node?.type === 'vectorOperation') return VECTOR_PRECEDENCE[node.shape] ?? 4;
         if (node?.type !== 'operation') return LATEX_PRECEDENCE[node?.type] ?? 4;
         return node.operationType === 'divide' ? 3 : OPERATION_PRECEDENCE[node.operationType] ?? 4;
     };
@@ -36,11 +33,11 @@
 
     // Vetores em texto ou LaTeX; `s` traz os símbolos de cada formato
     const vectorExpr = (shape, arg, s) => ({
-        add: () => `${arg('a', 1)} + ${arg('b', 1)}`,
-        subtract: () => `${arg('a', 1)} ${s.minus} ${arg('b', 2)}`,
-        scale: () => `${arg('scalar', 3)} ${s.dot} ${arg('a', 2)}`,
-        dot: () => `${arg('a', 3)} ${s.dot} ${arg('b', 3)}`,
-        cross: () => `${arg('a', 3)} ${s.cross} ${arg('b', 3)}`,
+        add: () => `${arg('a')} + ${arg('b')}`,
+        subtract: () => `${arg('a')} ${s.minus} ${arg('b')}`,
+        scale: () => `${arg('scalar', 3)} ${s.dot} ${arg('a')}`,
+        dot: () => `${arg('a')} ${s.dot} ${arg('b')}`,
+        cross: () => `${arg('a')} ${s.cross} ${arg('b')}`,
         magnitude: () => `${s.open}${arg('a')}${s.close}`
     })[shape]();
     const TEXT_VECTOR = { minus: '−', dot: '·', cross: '×', open: '|', close: '|' };
@@ -100,6 +97,7 @@
             case 'volume':     return `Vol(${node.shape || 'sphere'})`;
             case 'hypotenuse': return `√(${arg('in1', 4)}² + ${arg('in2', 4)}²)`;
             case 'distance2d': return `d((${arg('x1')},${arg('y1')}),(${arg('x2')},${arg('y2')}))`;
+            case 'cartesian':  return `Plano(${node.shape})`;
             case 'vector':     return `(${arg('x')}; ${arg('y')})`;
             case 'vectorOperation': return vectorExpr(node.shape, arg, TEXT_VECTOR);
             case 'vectorField': return `F(${arg('point')})`;
@@ -150,6 +148,7 @@
             case 'volume':     return `\\text{Vol(${node.shape || 'sphere'})}`;
             case 'hypotenuse': return `\\sqrt{{${arg('in1', 4)}}^2 + {${arg('in2', 4)}}^2}`;
             case 'distance2d': return `d${latexParens(`(${arg('x1')},\\, ${arg('y1')}),\\, (${arg('x2')},\\, ${arg('y2')})`)}`;
+            case 'cartesian':  return `\\text{Plano(${node.shape})}`;
             case 'vector':     return latexParens(`${arg('x')};\\, ${arg('y')}`);
             case 'vectorOperation': return vectorExpr(node.shape, arg, LATEX_VECTOR);
             case 'vectorField': return `F${latexParens(arg('point'))}`;
@@ -312,10 +311,10 @@
         if (node instanceof NumberNode) return { op: 'number', args: [], key: String(node.emitValue()) };
         if (node.type === 'pi' || node.type === 'euler') return makeTree(node.type, []);
         const unary = ['sqrt', 'absolute', 'round', 'sine', 'cosine', 'tangent'].includes(node.type);
-        const ports = node.inputPorts?.() ?? (unary ? ['in'] : Array.from({ length: node.inputCount || 2 }, (_, i) => `in${i + 1}`));
+        const ports = unary ? ['in'] : Array.from({ length: node.inputCount || 2 }, (_, i) => `in${i + 1}`);
         const args = ports.map(name => inputTree(node.id, name));
         if (args.includes(null)) return null;
-        const op = node.type === 'operation' ? node.operationType : node.type === 'vectorOperation' ? `vector_${node.shape}` : node.type;
+        const op = node.type === 'operation' ? node.operationType : node.type;
         // a − b − c é (a − b) − c
         if (op === 'subtract' || op === 'divide') return args.reduce((left, right) => makeTree(op, [left, right]));
         return makeTree(op, args);

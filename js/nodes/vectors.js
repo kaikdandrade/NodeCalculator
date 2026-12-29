@@ -76,8 +76,6 @@ const vectorResultText = (node, value) => {
 class VectorNode extends DiagramNode {
     constructor(id, x, y, engine) { super(id, 'vector', x, y, engine); }
     title() { return 'Vetor'; }
-    outputsVector() { return true; }
-    inputPorts() { return ['x', 'y']; }
     renderContent() {
         return this.renderDiagram()
             + inputPort(this.id, 'x', 'X')
@@ -98,35 +96,21 @@ class VectorOperationNode extends ShapeNode {
         const a = { port: 'a', label: 'Vetor A', acceptType: 'vector' };
         const b = { port: 'b', label: 'Vetor B', acceptType: 'vector' };
         super(id, 'vectorOperation', x, y, engine, 'vector-operation-select', 'Operação', 'add', {
-            add: { label: 'Soma (A + B)', vector: true, inputs: [a, b], calculate: (p, q) => [p[0] + q[0], p[1] + q[1]] },
-            subtract: { label: 'Subtração (A − B)', vector: true, inputs: [a, b], calculate: (p, q) => [p[0] - q[0], p[1] - q[1]] },
-            scale: { label: 'Multiplicar por número (k·A)', vector: true, inputs: [a, { port: 'scalar', label: 'Número k' }], calculate: (p, k) => [p[0] * k, p[1] * k] },
+            add: { label: 'Soma (A + B)', inputs: [a, b], calculate: (p, q) => [p[0] + q[0], p[1] + q[1]] },
+            subtract: { label: 'Subtração (A − B)', inputs: [a, b], calculate: (p, q) => [p[0] - q[0], p[1] - q[1]] },
+            scale: { label: 'Multiplicar por número (k·A)', inputs: [a, { port: 'scalar', label: 'Número k' }], calculate: (p, k) => [p[0] * k, p[1] * k] },
             dot: { label: 'Produto escalar (A · B)', inputs: [a, b], calculate: (p, q) => p[0] * q[0] + p[1] * q[1] },
             cross: { label: 'Produto vetorial (A × B)', inputs: [a, b], calculate: (p, q) => p[0] * q[1] - p[1] * q[0] },
             magnitude: { label: 'Módulo |A|', inputs: [a], calculate: p => Math.hypot(...p) }
         });
     }
     title() { return 'Operação de vetores'; }
-    outputsVector() { return Boolean(this.currentShape().vector); }
-    inputPorts() { return this.currentShape().inputs.map(input => input.port); }
     input(port) {
         const value = super.input(port);
         return port === 'scalar' || Array.isArray(value) ? value : [0, 0];
     }
-    renderContent() { return super.renderContent() + outputPort(this.id, 'out', false, this.outputsVector()); }
     resultText(out) { return vectorResultText(this, out); }
     drawDiagram(values) { return renderVectorDrawing(this.shape, values); }
-
-    // Ao trocar entre saída vetor e saída número, o fio de saída só continua se o destino aceitar os dois
-    changeShape(nextShape, silent = false) {
-        const next = this.shapes[nextShape];
-        if (next && Boolean(next.vector) !== this.outputsVector()) {
-            this.engine.connections = this.engine.connections.filter(
-                connection => connection.fromNode !== this.id || this.engine.nodes.get(connection.toNode)?.type === 'result'
-            );
-        }
-        super.changeShape(nextShape, silent);
-    }
 }
 
 // Campo com o ponto P: setas surgem do centro para fora e a trajetória de P é traçada

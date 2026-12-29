@@ -15,7 +15,7 @@ window.GameConfig = {
         percentage: 60, log: 200, average: 40, minimum: 30, maximum: 30,
         absolute: 20, round: 20, sine: 120, cosine: 120, tangent: 120,
         area: 300, perimeter: 250, volume: 600, hypotenuse: 200, distance2d: 250,
-        vector: 100, vectorOperation: 180, vectorField: 500,
+        cartesian: 350, vector: 100, vectorOperation: 180, vectorField: 500,
         result: 50
     },
 
@@ -23,7 +23,7 @@ window.GameConfig = {
     MACHINE_PRICES: {
         absolute: 30, round: 30, minimum: 40, maximum: 40, inverter: 60, average: 60, percentage: 80,
         modulo: 150, sqrt: 200, pi: 250, euler: 250, sine: 300, cosine: 300, vector: 300, root: 350, tangent: 350, vectorOperation: 600,
-        hypotenuse: 800, log: 900, distance2d: 1000, perimeter: 1000, area: 1200, power: 1200, volume: 2000, vectorField: 2500
+        hypotenuse: 800, log: 900, cartesian: 900, distance2d: 1000, perimeter: 1000, area: 1200, power: 1200, volume: 2000, vectorField: 2500
     },
 
     // Tipos vendidos na Loja; o que não está aqui vem junto com a máquina
@@ -34,6 +34,7 @@ window.GameConfig = {
         area: { square: 300, rectangle: 500, triangle: 600, rhombus: 700, parallelogram: 700, trapezoid: 900, ellipse: 1200 },
         perimeter: { square: 250, rectangle: 400, rhombus: 400, triangle: 500, parallelogram: 500, trapezoid: 800, regularPolygon: 1000 },
         volume: { cube: 500, cylinder: 1000, cone: 1200, trapezoidalPrism: 1600 },
+        cartesian: { line: 600, parabola: 1200 },
         vectorField: { radial: 800, saddle: 1000, spiral: 1500 }
     },
 
@@ -63,6 +64,7 @@ window.GameConfig = {
         volume: 'Núcleo Volume',
         hypotenuse: 'Vetor c²',
         distance2d: 'Radar 2D',
+        cartesian: 'Plano Cartesiano',
         vector: 'Vetor',
         vectorOperation: 'Operação de Vetores',
         vectorField: 'Campo Vetorial',
@@ -95,7 +97,6 @@ window.GameConfig = {
         modulo:      { tag: 'Modular',      mult: 2.5 },
         sqrt:        { tag: 'Raiz √',       mult: 2.8, irrational: true },
         root:        { tag: 'Raiz ⁿ√',      mult: 3.2, irrational: true },
-        vectorOperation: { tag: 'Vetores',  mult: 3.2 },
         sine:        { tag: 'Onda Sen',     mult: 3.5 },
         cosine:      { tag: 'Onda Cos',     mult: 3.5 },
         tangent:     { tag: 'Onda Tan',     mult: 3.8 },
@@ -103,6 +104,8 @@ window.GameConfig = {
         power:       { tag: 'Exponencial',  mult: 5.0 },
         hypotenuse:  { tag: 'Vetorial',     mult: 5.2 },
         perimeter:   { tag: 'Perímetro',    mult: 5.5 },
+        cartesian:   { tag: 'Cartesiano',   mult: 5.4 },
+        vectorOperation: { tag: 'Vetores',  mult: 5.6 },
         distance2d:  { tag: 'Radar 2D',     mult: 5.8 },
         area:        { tag: 'Espacial 2D',  mult: 6.0 },
         vectorField: { tag: 'Campo Vetorial', mult: 6.4 },

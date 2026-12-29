@@ -5,9 +5,8 @@ const STRAIGHT_SNAP = 5;
 const snapToGrid = value => Math.round(value / GRID_SIZE) * GRID_SIZE;
 
 const INPUT_TYPES = new Set(['number', 'inverter', 'pi', 'euler', 'vector']);
-const GEOMETRY_TYPES = new Set(['result', 'order', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d', 'vectorField']);
-// Nós que, ao serem criados, já têm saída ou entrada de vetor
-const VECTOR_OUTPUT_TYPES = new Set(['vector', 'vectorOperation']);
+const GEOMETRY_TYPES = new Set(['result', 'order', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d', 'cartesian', 'vectorOperation', 'vectorField']);
+// Nós que recebem vetores
 const VECTOR_INPUT_TYPES = new Set(['vectorOperation', 'vectorField']);
 const VECTOR_COLOR = '#f472b6';
 

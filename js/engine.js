@@ -161,6 +161,7 @@ class CanvasEngine {
             order: OrderNode,
             hypotenuse: HypotenuseNode,
             distance2d: DistanceNode,
+            cartesian: CartesianNode,
             vector: VectorNode,
             vectorOperation: VectorOperationNode,
             vectorField: VectorFieldNode
@@ -421,11 +422,8 @@ class CanvasEngine {
 
     wireColor(node) {
         if (!node) return '#60a5fa';
-        return this.outputType(node) === 'vector' ? VECTOR_COLOR : colorForType(node.type);
+        return colorForType(node.type);
     }
-
-    // O que sai do nó, para comparar com o data-accept-type das entradas
-    outputType(node) { return node?.outputsVector?.() ? 'vector' : node?.type; }
 
     findNearestPort(selector, clientX, clientY, ignoredNodeId, radius = 24) {
         let best = null;
@@ -539,7 +537,7 @@ class CanvasEngine {
     connectionError(link, replaced = null) {
         if (link.fromNode === link.toNode) return 'Um nó não pode ser conectado a ele mesmo.';
         const acceptedType = this.findPort('.port-in', link.toNode, link.toPort)?.dataset.acceptType;
-        const fromType = this.outputType(this.nodes.get(link.fromNode));
+        const fromType = this.nodes.get(link.fromNode)?.type;
         if (fromType === 'inverter' && acceptedType !== 'inverter') return 'O Inversor só se conecta à entrada de inversão de um Gerador.';
         if (fromType === 'vector' && acceptedType !== 'vector' && this.nodes.get(link.toNode)?.type !== 'result') return 'Vetores só se conectam a entradas de vetor ou ao Resultado.';
         if (acceptedType && fromType !== acceptedType) {
@@ -566,14 +564,13 @@ class CanvasEngine {
         const fixedIsOutput = fixed.classList.contains('port-out');
         const fixedIsInverter = this.nodes.get(fixed.dataset.node).type === 'inverter';
         const acceptedType = fixed.dataset.acceptType;
-        const fixedIsVector = this.outputType(this.nodes.get(fixed.dataset.node)) === 'vector';
+        const fixedIsVector = this.nodes.get(fixed.dataset.node).type === 'vector';
         const fixedTakesAny = this.nodes.get(fixed.dataset.node).type === 'result';
         const isCompatible = type => {
             if (fixedIsInverter) return type === 'number';
             if (fixedIsOutput && fixedIsVector) return VECTOR_INPUT_TYPES.has(type) || type === 'result';
             if (fixedIsOutput) return type === 'vector' || (!INPUT_TYPES.has(type) && !VECTOR_INPUT_TYPES.has(type));
-            if (acceptedType === 'vector') return VECTOR_OUTPUT_TYPES.has(type);
-            if (!acceptedType && !fixedTakesAny && VECTOR_OUTPUT_TYPES.has(type)) return false;
+            if (!acceptedType && !fixedTakesAny && type === 'vector') return false;
             return acceptedType ? type === acceptedType : type !== 'inverter' && !GEOMETRY_TYPES.has(type);
         };
 
@@ -630,7 +627,7 @@ class CanvasEngine {
         if (!node) return;
         const fixedIsOutput = fixed.classList.contains('port-out');
         const ports = [...node.element.querySelectorAll(fixedIsOutput ? '.port-in' : '.port-out')];
-        const fixedType = this.outputType(this.nodes.get(fixed.dataset.node));
+        const fixedType = this.nodes.get(fixed.dataset.node).type;
         const port = ports.find(item => item.dataset.acceptType === fixedType) || ports.find(item => !item.dataset.acceptType);
 
         // Põe a porta onde o fio foi solto, alinhada à outra ponta se estiver perto
@@ -1068,7 +1065,8 @@ class CanvasEngine {
             this.connections = (data.connections || []).map(connection => this.normalizeConnection({
                 ...connection,
                 waypoints: (connection.waypoints || []).map(point => ({ ...point }))
-            }));
+            // Descarta fios de portas que não existem mais, vindos de versões anteriores
+            })).filter(connection => this.connectionPoints(connection));
             this.drawLines();
             this.calculateGraph();
         } finally {
