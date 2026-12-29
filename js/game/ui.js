@@ -23,16 +23,22 @@
         <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
             <div class="flex items-center gap-2">
                 <span class="grid w-6 h-6 place-items-center rounded bg-[#34d399]/15 border border-[#34d399]/35 text-[#34d399]">${heroIcon('banknotes', 'w-3.5 h-3.5')}</span>
-                <strong id="gameMoney" class="font-mono text-[14px] font-bold text-[#e6edf8] tabular-nums">$ 0</strong>
+                <strong id="gameMoney" class="font-mono text-[14px] font-bold text-[#e6edf8] tabular-nums">0</strong>
             </div>
-            <small id="gameIncome" class="font-mono text-[10px] text-[#34d399] tabular-nums">+ $ 0/c</small>
+            <small id="gameIncome" class="font-mono text-[10px] text-[#34d399] tabular-nums">+0/c</small>
         </div>
         <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
             <div class="flex items-center gap-2">
                 <span class="grid w-6 h-6 place-items-center rounded bg-[#38bdf8]/15 border border-[#38bdf8]/35 text-[#38bdf8]">${heroIcon('gem', 'w-3.5 h-3.5')}</span>
                 <strong id="gameGems" class="font-mono text-[14px] font-bold text-[#38bdf8] tabular-nums">0</strong>
             </div>
-            <small id="gameGemChance" class="font-mono text-[10px] text-[#7c8ba8] tabular-nums">15% drop</small>
+        </div>
+        <div class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
+            <div class="flex items-center gap-2">
+                <span class="grid w-6 h-6 place-items-center rounded bg-[#c084fc]/15 border border-[#c084fc]/35 text-[#c084fc]">${heroIcon('bolt', 'w-3.5 h-3.5')}</span>
+                <strong id="gameBoostSeconds" class="font-mono text-[14px] font-bold text-[#c084fc] tabular-nums">0s</strong>
+            </div>
+            <button id="gameBoostToggle" class="w-6 h-6 grid place-items-center rounded bg-[#1b2233] border border-[#2b354b] text-[#c084fc] cursor-pointer transition-colors enabled:hover:border-[#c084fc] [&.active]:bg-[#c084fc]/20 [&.active]:border-[#c084fc] disabled:opacity-40 disabled:cursor-not-allowed" type="button"></button>
         </div>`;
     document.getElementById('workspace').appendChild(topLeftHud);
 
@@ -45,7 +51,7 @@
             ${heroIcon('clipboard', 'w-[18px] h-[18px]')}
             <span id="ordersBadge" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#f59e0b] shadow-[0_0_6px_#f59e0b]"></span>
         </button>
-        <button id="btnOpenQuests" class="${railBtnClass} [&.active]:border-[#f59e0b] [&.active]:text-[#f59e0b] [&.active]:bg-[#f59e0b]/10" type="button" title="Quests (Gemas)">
+        <button id="btnOpenQuests" class="${railBtnClass} [&.active]:border-[#f59e0b] [&.active]:text-[#f59e0b] [&.active]:bg-[#f59e0b]/10" type="button" title="Quests">
             ${heroIcon('trophy', 'w-[18px] h-[18px]')}
             <span id="questsBadge" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#34d399] shadow-[0_0_6px_#34d399]"></span>
         </button>
@@ -57,10 +63,6 @@
             <span id="prestigeBadge" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#e879f9] shadow-[0_0_6px_#e879f9]"></span>
         </button>
         <div class="h-px bg-[#283248] my-0.5"></div>
-        <button id="gameOverclock" class="${railBtnClass} text-[#c084fc]" type="button" title="Overclock (2× Produção por 10s)">
-            ${heroIcon('bolt', 'w-[18px] h-[18px]')}
-            <small id="gameOverclockStatus" class="absolute -bottom-1 right-0.5 px-1 rounded bg-[#111622] border border-[#2c364d] font-mono text-[8px] text-[#f59e0b] font-bold">2×</small>
-        </button>
         <button id="gameTierBtn" class="${railBtnClass} text-[#34d399]" type="button" title="Desbloquear próximo Tier">
             ${heroIcon('lockOpen', 'w-[18px] h-[18px]')}
             <small id="gameTierCost" class="absolute -bottom-1 right-0.5 px-1 rounded bg-[#111622] border border-[#2c364d] font-mono text-[8px] text-[#34d399] font-bold">T2</small>
@@ -71,7 +73,7 @@
     const bottomRightDock = document.createElement('div');
     bottomRightDock.className = 'fixed bottom-3 right-3 z-30 flex items-center gap-1 p-1 rounded-md bg-[#161c29]/95 border border-[#2c364d] shadow-[0_8px_24px_rgba(0,0,0,0.5)]';
     bottomRightDock.innerHTML = `
-        <button id="utilDelete" class="hidden items-center gap-1 h-7 px-2 rounded bg-[#ff7280]/15 border border-[#ff7280]/40 text-[#ff9da7] text-[10.5px] font-mono font-bold cursor-pointer hover:bg-[#ff7280]/25 hover:text-white" type="button" title="Excluir selecionados (Delete)"></button>
+        <button id="utilDelete" class="hidden items-center justify-center w-7 h-7 rounded bg-[#ff7280]/15 border border-[#ff7280]/40 text-[#ff9da7] cursor-pointer hover:bg-[#ff7280]/25 hover:text-white" type="button" title="Excluir selecionados (Delete)" aria-label="Excluir selecionados">${heroIcon('trash', 'w-3.5 h-3.5')}</button>
         <button id="utilZoomOut" class="w-7 h-7 grid place-items-center rounded bg-[#1b2233] border border-[#2b354b] text-[#cbd5f5] hover:border-[#415173] cursor-pointer" type="button" aria-label="Diminuir zoom">${heroIcon('minus', 'w-3.5 h-3.5')}</button>
         <button id="utilZoomReset" class="h-7 px-2 rounded bg-[#1b2233] border border-[#2b354b] text-[#e6edf8] hover:border-[#415173] cursor-pointer font-mono text-[10.5px] font-bold tabular-nums" type="button" title="Resetar zoom para 100%">100%</button>
         <button id="utilZoomIn" class="w-7 h-7 grid place-items-center rounded bg-[#1b2233] border border-[#2b354b] text-[#cbd5f5] hover:border-[#415173] cursor-pointer" type="button" aria-label="Aumentar zoom">${heroIcon('plus', 'w-3.5 h-3.5')}</button>`;
@@ -114,6 +116,31 @@
     drawer.querySelector('#gameDrawerClose').addEventListener('click', closeDrawer);
     window.addEventListener('keydown', event => { if (event.key === 'Escape' && activeDrawer) closeDrawer(); });
 
+    /* ---------- Modal com a fórmula do pedido ampliada ---------- */
+    const formulaModal = document.createElement('dialog');
+    formulaModal.className = 'w-[min(960px,calc(100vw-32px))] p-0 rounded-lg bg-[#151b28] border border-[#2c364d] text-[#e6edf8] shadow-[0_24px_60px_rgba(0,0,0,0.7)] backdrop:bg-black/60';
+    formulaModal.setAttribute('aria-labelledby', 'formulaModalTitle');
+    formulaModal.innerHTML = `
+        <div class="flex items-center justify-between gap-3 py-3 px-4 border-b border-[#283248]">
+            <strong id="formulaModalTitle" class="text-sm font-bold"></strong>
+            <button class="w-7 h-7 grid place-items-center rounded bg-[#1b2233] border border-[#2b354b] text-[#9fb0d3] hover:text-white cursor-pointer" type="button" aria-label="Fechar">${heroIcon('xMark', 'w-4 h-4')}</button>
+        </div>
+        <div class="formula-modal-body py-10 px-6 overflow-hidden whitespace-nowrap text-center text-[44px] text-[#f59e0b]"></div>`;
+    document.body.appendChild(formulaModal);
+    formulaModal.querySelector('button').addEventListener('click', () => formulaModal.close());
+    // Clique fora do conteúdo cai no próprio <dialog>
+    formulaModal.addEventListener('click', event => { if (event.target === formulaModal) formulaModal.close(); });
+    // Esc fecha só o modal, sem fechar o menu nem acionar atalhos do editor
+    formulaModal.addEventListener('keydown', event => event.stopPropagation());
+
+    const openFormulaModal = order => {
+        const body = formulaModal.querySelector('.formula-modal-body');
+        formulaModal.querySelector('strong').textContent = order.title;
+        body.innerHTML = window.GameFormulas.mathHtml(order.latex, order.latex, true);
+        formulaModal.showModal();
+        window.GameFormulas.fitFormula(body);
+    };
+
     const renderDrawer = () => {
         if (!activeDrawer) return;
         const titleEl = drawer.querySelector('#gameDrawerTitle');
@@ -121,50 +148,44 @@
 
         if (activeDrawer === 'orders') {
             titleEl.innerHTML = `${heroIcon('clipboard', 'w-4 h-4 text-[#34d399]')}<span>Pedidos de Fórmulas</span>`;
-            const activeOrder = state.getActiveOrder();
             bodyEl.innerHTML = cfg.ORDERS.map(order => {
                 const done = game.completedOrders.has(order.id);
-                const delivered = state.getOrderProgress(order.id);
+                const goal = state.getOrderGoal(order);
+                const delivered = done ? goal.required : state.getOrderProgress(order.id);
                 const ready = state.isOrderReadyToClaim(order);
-                const isActive = activeOrder && activeOrder.id === order.id;
-                const pct = done ? 100 : Math.min(100, (delivered / order.required) * 100);
+                const pct = Math.min(100, (delivered / goal.required) * 100);
+                // Um trecho por etapa: cheio se concluída, parcial na atual
+                const stages = cfg.ORDER_STAGES.map((required, index) => {
+                    const fill = done || index + 1 < goal.stage ? 100 : index + 1 === goal.stage ? pct : 0;
+                    return `<div class="h-2 flex-1 rounded-sm bg-[#0d111a] overflow-hidden" title="Etapa ${index + 1}: ${fmt(required)} entregas"><div class="h-full ${fill === 100 ? 'bg-[#34d399]' : 'bg-[#f59e0b]'}" style="width: ${fill}%"></div></div>`;
+                }).join('');
                 return `
-                    <div class="flex items-center justify-between gap-3 py-2.5 px-1 ${done ? 'opacity-50' : ''}">
-                        <div class="min-w-0 flex-1 space-y-1">
-                            <div class="flex items-center gap-2">
-                                <strong class="text-xs font-bold text-[#e6edf8]">${order.title}</strong>
-                                <span class="px-1.5 py-0.5 rounded bg-[#1b2233] border border-[#2c364d] font-mono text-[9.5px] text-[#f59e0b]">${order.hint}</span>
-                            </div>
-                            <p class="text-[11px] text-[#8b9bb8]">${order.desc}</p>
-                            <div class="h-1 w-full rounded-sm bg-[#0d111a] overflow-hidden">
-                                <div class="h-full ${ready ? 'bg-[#34d399]' : 'bg-[#f59e0b]'}" style="width: ${pct}%"></div>
-                            </div>
-                            <div class="flex items-center justify-between gap-2 font-mono text-[10px]">
-                                <span class="text-[#8b9bb8]">${done ? `${fmt(order.required)}/${fmt(order.required)}` : `${fmt(delivered)}/${fmt(order.required)}`}</span>
-                                <span class="flex items-center gap-2">
-                                    <span class="text-[#34d399] font-bold">+${money(order.money)}</span>
-                                    <span class="text-[#38bdf8] font-bold">+${order.gems} 💎</span>
-                                </span>
-                            </div>
+                    <div class="py-3.5 px-1 space-y-2 ${done ? 'opacity-50' : ''}">
+                        <div class="flex items-center justify-between gap-2">
+                            <strong class="text-[13px] font-bold text-[#e6edf8]">${order.title}</strong>
+                            <span class="shrink-0 py-1 px-2 rounded border border-[#38bdf8]/50 bg-[#38bdf8]/10 font-mono text-[14px] font-extrabold text-[#38bdf8]" title="Recompensa ao concluir a última etapa">+${gemLabel(order.gems)}</span>
                         </div>
-                        <button class="order-action shrink-0 py-1.5 px-2.5 rounded border font-mono text-[10.5px] font-bold cursor-pointer transition-colors ${done ? 'bg-[#1a2234] border-[#283248] text-[#647494] cursor-default' : ready ? 'bg-[#34d399] border-[#34d399] text-[#08130e] hover:bg-[#4ade80]' : isActive ? 'bg-[#f59e0b]/15 border-[#f59e0b] text-[#fbbf24]' : 'bg-[#1a2234] border-[#2c364d] text-[#cbd5f5] hover:border-[#f59e0b]'}" data-order-id="${order.id}" data-claim="${ready ? '1' : ''}" ${done ? 'disabled' : ''}>
-                            ${done ? 'Concluído ✓' : ready ? 'Resgatar' : isActive ? 'Ativo' : 'Selecionar'}
-                        </button>
+                        <button class="order-formula-btn block w-full min-h-[64px] py-2 px-3 overflow-hidden whitespace-nowrap rounded bg-[#1b2233] border border-[#2c364d] text-[18px] text-[#f59e0b] cursor-zoom-in transition-colors hover:border-[#f59e0b]/60" type="button" title="Ampliar fórmula" aria-label="Ampliar fórmula: ${order.title}" data-order-id="${order.id}">${window.GameFormulas.mathHtml(`\\displaystyle ${order.latex}`, order.latex)}</button>
+                        <div class="flex items-end justify-between gap-2 font-mono tabular-nums">
+                            <span class="leading-none"><strong class="text-[20px] font-extrabold text-white">${fmt(delivered)}</strong><span class="text-[13px] font-bold text-[#8b9bb8]"> / ${fmt(goal.required)}</span></span>
+                            <span class="leading-none text-[12px] font-bold ${done ? 'text-[#34d399]' : 'text-[#fbbf24]'}">${done ? `${inlineIcon('check')} Concluído` : `Etapa ${goal.stage} de ${cfg.ORDER_STAGES.length}`}</span>
+                        </div>
+                        <div class="flex gap-1">${stages}</div>
+                        ${ready ? `<button class="order-claim w-full py-2 px-3 rounded border bg-[#34d399] border-[#34d399] text-[#08130e] hover:bg-[#4ade80] font-mono text-[12px] font-bold cursor-pointer transition-colors" type="button" data-order-id="${order.id}">Resgatar +${gemLabel(order.gems)}</button>` : ''}
                     </div>`;
             }).join('');
 
-            bodyEl.querySelectorAll('.order-action').forEach(btn => {
+            bodyEl.querySelectorAll('.order-formula-btn').forEach(btn => {
+                window.GameFormulas.fitFormula(btn);
+                btn.addEventListener('click', () => openFormulaModal(cfg.ORDERS.find(order => order.id === btn.dataset.orderId)));
+            });
+            bodyEl.querySelectorAll('.order-claim').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    if (btn.dataset.claim === '1') {
-                        const claimed = state.claimOrderReward(btn.dataset.orderId);
-                        if (claimed) {
-                            app.showToast(`Pedido "${claimed.title}" resgatado! +${money(claimed.money)} e +${claimed.gems} 💎`);
-                            window.GameFormulas?.updateSymbolicPreviews();
-                            refreshUI();
-                        }
-                    } else {
-                        state.selectOrder(btn.dataset.orderId);
-                    }
+                    const claimed = state.claimOrderReward(btn.dataset.orderId);
+                    if (!claimed) return;
+                    app.showToast(`Pedido "${claimed.title}" resgatado! +${claimed.gems} gemas`);
+                    window.GameFormulas.updateSymbolicPreviews();
+                    refreshUI();
                 });
             });
         } else if (activeDrawer === 'quests') {
@@ -184,7 +205,7 @@
                             </div>
                         </div>
                         <button class="quest-claim shrink-0 min-w-[68px] py-1.5 px-2.5 rounded border font-mono text-[11px] font-bold cursor-pointer transition-colors ${claimed ? 'bg-[#1a2234] border-[#283248] text-[#647494] cursor-default' : ready ? 'bg-[#f59e0b]/15 border-[#f59e0b] text-[#fbbf24] hover:bg-[#f59e0b]/25' : 'bg-[#1a2234] border-[#2c364d] text-[#8b9bb8] cursor-not-allowed'}" data-quest-id="${quest.id}" ${!ready ? 'disabled' : ''}>
-                            ${claimed ? '✓' : ready ? `+${quest.gems} 💎` : `${fmt(Math.min(curr, quest.target))}/${fmt(quest.target)}`}
+                            ${claimed ? inlineIcon('check') : ready ? `+${fmt(quest.money)}` : `${fmt(Math.min(curr, quest.target))}/${fmt(quest.target)}`}
                         </button>
                     </div>`;
             }).join('');
@@ -194,8 +215,9 @@
                     const q = cfg.QUESTS.find(item => item.id === btn.dataset.questId);
                     if (!q || game.claimedQuests.has(q.id) || q.progress(game) < q.target) return;
                     game.claimedQuests.add(q.id);
-                    game.gems += q.gems;
-                    app.showToast(`📜 Quest "${q.title}" concluída! +${q.gems} 💎`);
+                    game.money += q.money;
+                    game.totalEarned += q.money;
+                    app.showToast(`Quest "${q.title}" concluída! +${fmt(q.money)}`);
                     refreshUI();
                 });
             });
@@ -211,7 +233,7 @@
                             <div class="flex items-center gap-2"><strong class="text-xs font-bold text-[#e6edf8]">${u.name}</strong><span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1f283b] border border-[#2c364d] text-[#60a5fa]">Nv ${game.levels[key]}</span></div>
                             <small class="text-[11px] text-[#8b9bb8]">${u.desc}</small>
                         </div>
-                        <span class="shrink-0 py-1 px-2 rounded border border-[#34d399]/50 bg-[#34d399]/10 font-mono text-[11px] font-bold text-[#34d399] tabular-nums">${maxed ? 'MAX' : money(cost)}</span>
+                        <span class="shrink-0 py-1 px-2 rounded border border-[#34d399]/50 bg-[#34d399]/10 font-mono text-[11px] font-bold text-[#34d399] tabular-nums">${maxed ? 'MAX' : fmt(cost)}</span>
                     </button>`;
             }).join('');
 
@@ -225,17 +247,17 @@
                             <div class="flex items-center gap-2"><strong class="text-xs font-bold text-[#e6edf8]">${u.name}</strong><span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#1f283b] border border-[#2c364d] text-[#38bdf8]">Nv ${game.levels[key]}</span></div>
                             <small class="text-[11px] text-[#8b9bb8]">${u.desc}</small>
                         </div>
-                        <span class="shrink-0 py-1 px-2 rounded border border-[#38bdf8]/50 bg-[#38bdf8]/10 font-mono text-[11px] font-bold text-[#38bdf8] tabular-nums">${maxed ? 'MAX' : `${cost} 💎`}</span>
+                        <span class="shrink-0 py-1 px-2 rounded border border-[#38bdf8]/50 bg-[#38bdf8]/10 font-mono text-[11px] font-bold text-[#38bdf8] tabular-nums">${maxed ? 'MAX' : gemLabel(cost)}</span>
                     </button>`;
             }).join('');
 
             bodyEl.innerHTML = `
                 <div class="pb-2">
-                    <div class="py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#34d399]">Dinheiro (🪙)</div>
+                    <div class="py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#34d399]">${inlineIcon('banknotes')} Dinheiro</div>
                     <div class="divide-y divide-[#232c3f]">${moneyCards}</div>
                 </div>
                 <div class="pt-2">
-                    <div class="py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#38bdf8]">Gemas (💎 Permanentes)</div>
+                    <div class="py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#38bdf8]">${inlineIcon('gem')} Gemas (permanentes)</div>
                     <div class="divide-y divide-[#232c3f]">${gemCards}</div>
                 </div>`;
 
@@ -258,7 +280,7 @@
                     if (u.max && game.levels[key] >= u.max) return;
                     if (!state.spendGems(state.gemUpgradeCost(key))) return;
                     game.levels[key] += 1;
-                    app.showToast(`💎 ${u.name} → nível ${game.levels[key]}`);
+                    app.showToast(`${u.name} → nível ${game.levels[key]}`);
                     refreshUI();
                 });
             });
@@ -286,7 +308,7 @@
                     <div class="space-y-1.5">
                         <div class="flex justify-between font-mono text-[11px]">
                             <span class="text-[#8b9bb8]">Meta de ganho total</span>
-                            <span class="font-bold text-[#f59e0b]">${money(game.totalEarned)} / ${money(req)}</span>
+                            <span class="font-bold text-[#f59e0b]">${fmt(game.totalEarned)} / ${fmt(req)}</span>
                         </div>
                         <div class="h-1.5 w-full rounded-sm bg-[#0d111a] overflow-hidden">
                             <div class="h-full bg-[#e879f9]" style="width: ${pct}%"></div>
@@ -296,12 +318,12 @@
                 <div class="py-3 text-[11.5px] space-y-1.5 text-[#cbd5f5]">
                     <div class="font-bold text-white">Recompensas ao prestigiar:</div>
                     <div>• Multiplicador permanente sobe para <strong class="font-mono text-[#34d399]">×${nextMult}</strong></div>
-                    <div>• Bônus de <strong class="font-mono text-[#38bdf8]">+${gemBonus} 💎</strong></div>
+                    <div>• Bônus de <strong class="font-mono text-[#38bdf8]">+${gemLabel(gemBonus)}</strong></div>
                     <div class="pt-1 text-[#7c8ba8] text-[10.5px]">Reinicia dinheiro, nós, Tiers e melhorias de dinheiro. Mantém Gemas, melhorias de Gema e Prestígio.</div>
                 </div>
                 <div class="pt-3">
                     <button id="doPrestigeBtn" type="button" class="w-full py-2.5 px-4 rounded font-mono font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors ${canPrestige ? 'bg-[#e879f9]/20 border border-[#e879f9] text-[#f5d0ff] hover:bg-[#e879f9]/30' : 'bg-[#1a2234] border border-[#2c364d] text-[#647494] cursor-not-allowed'}" ${!canPrestige ? 'disabled' : ''}>
-                        ${canPrestige ? `✨ Fazer Prestígio (+${gemBonus} 💎)` : `Faltam ${money(req - game.totalEarned)}`}
+                        ${canPrestige ? `${inlineIcon('sparkles')} Fazer Prestígio (+${gemLabel(gemBonus)})` : `Faltam ${fmt(req - game.totalEarned)}`}
                     </button>
                 </div>`;
 
@@ -312,9 +334,9 @@
                 game.money = 0; game.totalEarned = 0; game.lastIncome = 0;
                 game.levels.value = 0; game.levels.speed = 0; game.levels.multiplier = 0;
                 game.unlockedTier = 1;
-                game.overclockUntil = 0; game.overclockCooldownUntil = 0;
+                game.boostActive = false;
                 state.loadStarter();
-                app.showToast(`✨ Prestígio ${game.prestige} alcançado! +${gemBonus} 💎`);
+                app.showToast(`Prestígio ${game.prestige} alcançado! +${gemBonus} gemas`);
                 refreshUI();
             });
         }
@@ -331,28 +353,22 @@
     bottomRightDock.querySelector('#utilZoomReset').addEventListener('click', () => app.zoomBy(1 - app.scale));
     bottomRightDock.querySelector('#utilDelete').addEventListener('click', () => app.deleteSelected());
 
-    rightRail.querySelector('#gameOverclock').addEventListener('click', () => {
-        const now = Date.now();
-        if (now < game.overclockUntil || now < game.overclockCooldownUntil) return;
-        game.overclockUntil = now + cfg.OVERCLOCK_DURATION_MS;
-        game.overclockCooldownUntil = now + cfg.OVERCLOCK_DURATION_MS + cfg.OVERCLOCK_COOLDOWN_MS;
-        game.overclockCount += 1;
-        app.showToast('Overclock ativado! Produção 2× por 10s!');
+    topLeftHud.querySelector('#gameBoostToggle').addEventListener('click', () => {
+        state.toggleBoost();
         refreshUI();
     });
 
     rightRail.querySelector('#gameTierBtn').addEventListener('click', () => {
         const nextTier = cfg.TIERS.find(tier => tier.level === game.unlockedTier + 1);
         if (!nextTier) return;
-        if (!state.spend(nextTier.cost)) { app.showToast(`Tier ${nextTier.level} (${nextTier.name}) custa ${money(nextTier.cost)}.`); return; }
+        if (!state.spend(nextTier.cost)) { app.showToast(`Tier ${nextTier.level} (${nextTier.name}) custa ${fmt(nextTier.cost)}.`); return; }
         game.unlockedTier = nextTier.level;
-        game.gems += 5;
-        app.showToast(`Tier ${nextTier.level} (${nextTier.name}) desbloqueado! +5 💎`);
+        app.showToast(`Tier ${nextTier.level} (${nextTier.name}) desbloqueado!`);
         refreshUI();
     });
 
     /* ---------- Ícones Heroicons na Tabbar & Rótulos ---------- */
-    const tabIconMap = { favorites: 'star', input: 'bolt', calculation: 'cog', geometry: 'cube' };
+    const tabIconMap = { input: 'bolt', calculation: 'cog', geometry: 'cube' };
     document.querySelectorAll('#tabbar .tab-btn').forEach(btn => {
         const iconName = tabIconMap[btn.dataset.tab];
         const firstSpan = btn.querySelector('span');
@@ -361,7 +377,7 @@
     const orderPaletteSpan = document.querySelector('.drag-btn[data-type="order"] > span');
     if (orderPaletteSpan) orderPaletteSpan.innerHTML = heroIcon('clipboard', 'w-3.5 h-3.5');
 
-    /* ---------- Rótulos e Busca na Tabbar ---------- */
+    /* ---------- Rótulos na Tabbar ---------- */
     document.title = 'Node Tycoon';
     document.querySelectorAll('.drag-btn').forEach(button => {
         const label = cfg.GAME_LABELS[button.dataset.type];
@@ -369,33 +385,13 @@
         if (label && strong) strong.textContent = label;
     });
 
-    const searchInput = document.getElementById('paletteSearch');
-    if (searchInput) {
-        searchInput.addEventListener('input', () => {
-            const query = searchInput.value.trim().toLowerCase();
-            document.querySelectorAll('#tabbarPanel [data-tab-panel]').forEach(section => {
-                if (section.dataset.tabPanel === 'favorites') {
-                    section.classList.toggle('hidden', Boolean(query) || app.activeTab !== 'favorites');
-                    return;
-                }
-                let visibleCount = 0;
-                section.querySelectorAll('.node-option').forEach(option => {
-                    const match = !query || option.textContent.toLowerCase().includes(query);
-                    option.classList.toggle('hidden', !match);
-                    if (match) visibleCount += 1;
-                });
-                section.classList.toggle('hidden', query ? visibleCount === 0 : app.activeTab !== section.dataset.tabPanel);
-            });
-        });
-    }
-
     /* ---------- Feedback Visual & Refresh ---------- */
-    const floatText = (node, text, isGem = false, offsetY = -8) => {
+    const floatText = (node, text) => {
         const label = document.createElement('div');
-        label.className = `money-float absolute z-50 pointer-events-none -translate-x-1/2 font-mono font-bold ${isGem ? 'text-[#38bdf8]' : 'text-[#34d399]'} drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)] animate-money-float`;
+        label.className = `money-float whitespace-nowrap absolute z-50 pointer-events-none -translate-x-1/2 font-mono font-bold text-[#34d399] drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)] animate-money-float`;
         label.textContent = text;
         label.style.left = `${node.x + (node.element.offsetWidth || 200) / 2}px`;
-        label.style.top = `${node.y + offsetY}px`;
+        label.style.top = `${node.y - 8}px`;
         app.canvas.appendChild(label);
         setTimeout(() => label.remove(), 1000);
     };
@@ -406,11 +402,9 @@
     };
 
     const refreshUI = () => {
-        const now = Date.now();
-        topLeftHud.querySelector('#gameMoney').textContent = money(game.money);
-        topLeftHud.querySelector('#gameIncome').textContent = `+ ${money(game.lastIncome)}/c${state.isOverclocked() ? ' ⚡2×' : ''}`;
+        topLeftHud.querySelector('#gameMoney').textContent = fmt(game.money);
+        topLeftHud.querySelector('#gameIncome').innerHTML = `+${fmt(game.lastIncome)}/c${game.boostActive ? ` ${inlineIcon('bolt')}2×` : ''}`;
         topLeftHud.querySelector('#gameGems').textContent = fmt(game.gems);
-        topLeftHud.querySelector('#gameGemChance').textContent = `${Math.round(state.gemDropChance() * 100)}% drop`;
 
         const tierBadge = document.getElementById('brandTierBadge');
         if (tierBadge) tierBadge.textContent = `T${game.unlockedTier}`;
@@ -422,24 +416,22 @@
         rightRail.querySelector('#questsBadge').classList.toggle('hidden', !hasClaimableQuest);
         rightRail.querySelector('#prestigeBadge').classList.toggle('hidden', game.totalEarned < state.prestigeRequirement());
 
-        const ocBtn = rightRail.querySelector('#gameOverclock');
-        const ocStatus = rightRail.querySelector('#gameOverclockStatus');
-        if (now < game.overclockUntil) {
-            ocBtn.disabled = true;
-            ocStatus.textContent = `${Math.ceil((game.overclockUntil - now) / 1000)}s`;
-        } else if (now < game.overclockCooldownUntil) {
-            ocBtn.disabled = true;
-            ocStatus.textContent = `${Math.ceil((game.overclockCooldownUntil - now) / 1000)}s`;
-        } else {
-            ocBtn.disabled = false;
-            ocStatus.textContent = '2×';
+        topLeftHud.querySelector('#gameBoostSeconds').textContent = `${Math.floor(game.boostSeconds)}s`;
+        const boostBtn = topLeftHud.querySelector('#gameBoostToggle');
+        boostBtn.disabled = !game.boostActive && game.boostSeconds < 1;
+        const boostLabel = game.boostActive ? 'Pausar booster de 2×' : 'Ativar booster de 2×';
+        if (boostBtn.title !== boostLabel) {
+            boostBtn.title = boostLabel;
+            boostBtn.setAttribute('aria-label', boostLabel);
+            boostBtn.classList.toggle('active', game.boostActive);
+            boostBtn.innerHTML = heroIcon(game.boostActive ? 'pause' : 'play', 'w-3.5 h-3.5');
         }
 
         const tierBtn = rightRail.querySelector('#gameTierBtn');
         const nextTier = cfg.TIERS.find(tier => tier.level === game.unlockedTier + 1);
         if (nextTier) {
             tierBtn.disabled = game.money < nextTier.cost;
-            tierBtn.title = `Desbloquear Tier ${nextTier.level}: ${nextTier.name} (${money(nextTier.cost)})`;
+            tierBtn.title = `Desbloquear Tier ${nextTier.level}: ${nextTier.name} (${fmt(nextTier.cost)})`;
             rightRail.querySelector('#gameTierCost').textContent = `T${nextTier.level}`;
         } else {
             tierBtn.disabled = true;
@@ -458,11 +450,11 @@
                 button.appendChild(tag);
             }
             if (!unlocked) {
-                tag.textContent = `🔒 T${state.nodeTier(type)}`;
+                tag.innerHTML = `${inlineIcon('lockClosed')} T${state.nodeTier(type)}`;
                 button.classList.add('unaffordable', 'opacity-40', 'cursor-not-allowed');
             } else {
-                tag.textContent = money(price);
-                button.classList.remove('cursor-not-allowed');
+                tag.textContent = fmt(price);
+                button.classList.remove('opacity-40', 'cursor-not-allowed');
                 button.classList.toggle('unaffordable', game.money < price);
             }
         });
@@ -474,7 +466,7 @@
                     const cost = state.nodeUpgradeCost(node);
                     upgradeBtn.disabled = game.money < cost;
                     const label = upgradeBtn.querySelector('small');
-                    if (label) label.textContent = money(cost);
+                    if (label) label.textContent = fmt(cost);
                 }
                 const outputBtn = node.element.querySelector('[data-action="add-output"]');
                 if (outputBtn) {
@@ -482,7 +474,7 @@
                     const cost = state.outputGemCost(node);
                     outputBtn.disabled = maxed || game.gems < cost;
                     const label = outputBtn.querySelector('small');
-                    if (label) label.textContent = maxed ? 'Máx' : `${cost} 💎`;
+                    if (label) label.innerHTML = maxed ? 'Máx' : gemLabel(cost);
                 }
             } else if (node instanceof OperationNode) {
                 const removeBtn = node.element.querySelector('[data-action="remove-input"]');
@@ -492,17 +484,16 @@
                 if (removeBtn) removeBtn.disabled = node.inputCount <= 2;
                 if (addBtn) {
                     addBtn.disabled = maxed || game.gems < cost;
-                    addBtn.title = maxed ? 'Máximo de entradas' : `Adicionar entrada (${cost} 💎)`;
+                    addBtn.title = maxed ? 'Máximo de entradas' : `Adicionar entrada (${cost} gemas)`;
                     const costLabel = addBtn.querySelector('small');
-                    if (costLabel) costLabel.textContent = maxed ? 'Máx' : `${cost} 💎`;
+                    if (costLabel) costLabel.innerHTML = maxed ? 'Máx' : gemLabel(cost);
                 }
             }
         });
 
         if (activeDrawer) {
-            const activeOrd = state.getActiveOrder();
-            const ordProg = activeOrd ? state.getOrderProgress(activeOrd.id) : 0;
-            const snapshotKey = `${activeDrawer}|${Math.floor(game.money)}|${game.gems}|${game.unlockedTier}|${game.prestige}|${game.activeOrderId}|${ordProg}|${game.completedOrders.size}|${game.claimedQuests.size}|${hasReadyOrder}`;
+            const ordProg = cfg.ORDERS.map(order => `${state.getOrderGoal(order).stage}:${state.getOrderProgress(order.id)}`).join();
+            const snapshotKey = `${activeDrawer}|${Math.floor(game.money)}|${game.gems}|${game.unlockedTier}|${game.prestige}|${ordProg}|${game.completedOrders.size}|${game.claimedQuests.size}|${hasReadyOrder}`;
             if (drawer.dataset.renderKey !== snapshotKey) {
                 drawer.dataset.renderKey = snapshotKey;
                 renderDrawer();

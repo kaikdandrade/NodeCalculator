@@ -1,15 +1,16 @@
 'use strict';
 
 const GRID_SIZE = 24;
+const STRAIGHT_SNAP = 5;
 const snapToGrid = value => Math.round(value / GRID_SIZE) * GRID_SIZE;
 
-const INPUT_TYPES = new Set(['number', 'decimal', 'pi', 'euler', 'order']);
-const GEOMETRY_TYPES = new Set(['result', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d']);
+const INPUT_TYPES = new Set(['number', 'inverter', 'pi', 'euler']);
+const GEOMETRY_TYPES = new Set(['result', 'order', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d']);
 
 const CATEGORY_LABELS = {
     input: 'Entrada',
     calculation: 'Cálculo',
-    geometry: 'Especiais'
+    geometry: 'Conversores'
 };
 
 const CATEGORY_COLORS = {
@@ -24,30 +25,26 @@ const categoryForType = type => {
     return 'calculation';
 };
 
+const CONSTANT_TYPES = new Set(['inverter', 'pi', 'euler']);
+const colorForType = type => (CONSTANT_TYPES.has(type) ? '#a855f7' : CATEGORY_COLORS[categoryForType(type)]);
+
 const escapeAttribute = value => String(value ?? '')
     .replaceAll('&', '&amp;')
     .replaceAll('"', '&quot;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
-const escapeHtml = text => String(text ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
-
 const fmt = value => {
     if (!Number.isFinite(value)) return '∞';
     if (Math.abs(value) < 1000) return value.toLocaleString('pt-BR', { maximumFractionDigits: value < 10 ? 2 : 0 });
-    const units = ['', 'mil', 'mi', 'bi', 'tri', 'qa', 'qi', 'sx', 'sp', 'oc', 'no', 'dc'];
+    const units = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
     let index = 0;
     while (Math.abs(value) >= 1000 && index < units.length - 1) { value /= 1000; index += 1; }
-    return `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${units[index]}`;
+    return `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${units[index]}`;
 };
 
-const money = value => `$ ${fmt(value)}`;
-
-const DRAG_BTN_CLASS = 'drag-btn group w-full min-w-0 min-h-[38px] py-[5px] pr-[34px] pl-2 flex items-center gap-2 text-[#e6edf8] bg-[#1a2234] border border-[#2c364d] rounded-md cursor-grab text-left transition-colors hover:bg-[#212b42] hover:border-[color-mix(in_srgb,var(--palette-accent)_60%,#3b4969)] active:cursor-grabbing [&.unaffordable]:opacity-50 [&>span]:grid [&>span]:w-[25px] [&>span]:h-[25px] [&>span]:flex-[0_0_25px] [&>span]:place-items-center [&>span]:text-[var(--palette-accent)] [&>span]:bg-[color-mix(in_srgb,var(--palette-accent)_14%,transparent)] [&>span]:border [&>span]:border-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] [&>span]:rounded [&>span]:text-[10px] [&>span]:font-mono [&>span]:font-bold [&>strong]:min-w-0 [&>strong]:overflow-hidden [&>strong]:text-[11px] [&>strong]:font-semibold [&>strong]:leading-[1.2] [&>strong]:text-ellipsis';
-const PORT_PREVIEW_CLASS = 'port-preview min-w-[54px] max-w-[82px] py-[4px] px-[6px] overflow-hidden text-[#dce6fa] bg-[#101520] border border-[#2a344a] rounded font-mono text-[11px] font-bold leading-[1.1] text-center text-ellipsis whitespace-nowrap';
+const DRAG_BTN_CLASS = 'drag-btn group w-full min-w-0 min-h-[38px] py-[5px] pr-2 pl-2 flex items-center gap-2 text-[#e6edf8] bg-[#1a2234] border border-[#2c364d] rounded-md cursor-grab text-left transition-colors hover:bg-[#212b42] hover:border-[color-mix(in_srgb,var(--palette-accent)_60%,#3b4969)] active:cursor-grabbing [&.unaffordable]:opacity-50 [&>span]:grid [&>span]:w-[25px] [&>span]:h-[25px] [&>span]:flex-[0_0_25px] [&>span]:place-items-center [&>span]:text-[var(--palette-accent)] [&>span]:bg-[color-mix(in_srgb,var(--palette-accent)_14%,transparent)] [&>span]:border [&>span]:border-[color-mix(in_srgb,var(--palette-accent)_28%,transparent)] [&>span]:rounded [&>span]:text-[10px] [&>span]:font-mono [&>span]:font-bold [&>strong]:min-w-0 [&>strong]:overflow-hidden [&>strong]:text-[11px] [&>strong]:font-semibold [&>strong]:leading-[1.2] [&>strong]:text-ellipsis';
+const PORT_PREVIEW_CLASS = 'port-preview min-w-[54px] max-w-[130px] py-[4px] px-[6px] overflow-hidden text-[#dce6fa] bg-[#101520] border border-[#2a344a] rounded font-mono text-[11px] font-bold leading-[1.1] text-center text-ellipsis whitespace-nowrap';
 const NODE_PORT_BASE_CLASS = 'node-port absolute z-20 top-1/2 w-[12px] h-[12px] -translate-y-1/2 border-[2px] border-[#111622] rounded-full cursor-crosshair transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-1/2 hover:scale-[1.35]';
 const NODE_STEPPER_BTN_CLASS = 'w-6 h-6 p-0 text-[#d6dff3] bg-[#1f283b] border border-[#323f5c] rounded cursor-pointer text-[13px] leading-none enabled:hover:border-[var(--node-accent)] enabled:hover:bg-[#29354f] disabled:opacity-35 disabled:cursor-not-allowed';
 const NODE_FOOTER_CLASS = 'node-footer mt-1 pt-[7px] px-[10px] pb-2 flex items-center gap-[6px] bg-[#121722] border-t border-[#283248] rounded-b-md';
@@ -62,7 +59,7 @@ const inputPort = (id, port, label, acceptType = '') => {
         <div class="node-row port-row port-row-in relative min-h-[40px] flex items-center justify-start py-[5px] px-[17px] [&+.port-row]:border-t [&+.port-row]:border-[#252f45]${acceptType ? ' port-row-restricted' : ''}">
             <span class="${NODE_PORT_BASE_CLASS} port-in -left-[6px] ${portTone}" data-node="${id}" data-port="${port}"${acceptAttribute} title="Entrada: ${label}"></span>
             <div class="port-info min-w-0 w-full flex items-center justify-start text-left gap-[7px]">
-                <span class="port-label min-w-0 flex items-center gap-1 mr-auto text-[#c8d2e7] text-[11px] font-semibold leading-[1.2]">${label}</span>
+                <span class="port-label shrink-0 flex items-center gap-1 mr-auto text-[#c8d2e7] text-[11px] font-semibold leading-[1.2]">${label}</span>
                 <span class="${PORT_PREVIEW_CLASS} preview-in" id="prev_${port}_${id}">—</span>
             </div>
         </div>`;
@@ -93,6 +90,3 @@ const selectRow = (className, label, value, options) => `
             </span>
         </label>
     </div>`;
-
-const fractionHtml = (numHtml, denHtml) =>
-    `<span class="inline-flex flex-col items-center leading-[1.05] align-middle mx-0.5 text-[0.86em]"><span class="px-1 border-b border-current pb-[1px]">${numHtml}</span><span class="pt-[1px] text-[0.9em]">${denHtml}</span></span>`;

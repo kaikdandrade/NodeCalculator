@@ -9,9 +9,6 @@ class CanvasEngine {
         this.history = [];
         this.historyIndex = -1;
         this.evaluationStack = new Set();
-        this.favoriteTypes = new Set();
-        this.paletteMeta = new Map();
-        this.boundPaletteButtons = new WeakSet();
 
         this.canvas = document.getElementById('canvas');
         this.svg = document.getElementById('connections');
@@ -37,93 +34,23 @@ class CanvasEngine {
     }
 
     initPalette() {
-        const buttons = [...document.querySelectorAll('.component-section:not(.favorites-section) .drag-btn')];
+        const buttons = [...document.querySelectorAll('.component-section .drag-btn')];
         buttons.forEach(button => {
             const type = button.dataset.type;
             button.className = DRAG_BTN_CLASS;
-            this.paletteMeta.set(type, { html: button.innerHTML, label: button.textContent.trim() });
+            button.style.setProperty('--palette-accent', colorForType(type));
 
             const wrapper = document.createElement('div');
             wrapper.className = 'node-option relative block';
             button.parentNode.insertBefore(wrapper, button);
             wrapper.appendChild(button);
-            wrapper.appendChild(this.createFavoriteButton(type));
-            this.bindPaletteButton(button);
-        });
-
-        try {
-            const stored = JSON.parse(localStorage.getItem('nodeCalculatorFavorites') || '[]');
-            if (Array.isArray(stored)) stored.filter(type => this.paletteMeta.has(type)).forEach(type => this.favoriteTypes.add(type));
-        } catch {
-            this.favoriteTypes.clear();
-        }
-        this.renderFavorites();
-    }
-
-    createFavoriteButton(type) {
-        const button = document.createElement('button');
-        button.className = 'favorite-btn absolute z-[2] top-1/2 right-[7px] w-[27px] h-[27px] min-h-0 p-0 text-[#71809f] bg-transparent border border-transparent rounded-lg cursor-pointer text-[15px] -translate-y-1/2 transition-all duration-[180ms] ease-out hover:text-[#ffd15c] hover:border-[#ffd15c]/50 hover:bg-[#ffd15c]/[0.08] [&.is-favorite]:text-[#ffd15c] [&.is-favorite]:border-[#ffd15c]/50 [&.is-favorite]:bg-[#ffd15c]/[0.08]';
-        button.type = 'button';
-        button.dataset.type = type;
-        button.innerHTML = '<span aria-hidden="true">☆</span>';
-        button.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
-        button.addEventListener('click', event => {
-            event.preventDefault();
-            event.stopPropagation();
-            this.toggleFavorite(type);
-        });
-        return button;
-    }
-
-    bindPaletteButton(button) {
-        if (this.boundPaletteButtons.has(button)) return;
-        this.boundPaletteButtons.add(button);
-        button.addEventListener('mousedown', event => this.startGhostDrag(event, button.dataset.type));
-    }
-
-    toggleFavorite(type) {
-        if (this.favoriteTypes.has(type)) this.favoriteTypes.delete(type);
-        else this.favoriteTypes.add(type);
-        try { localStorage.setItem('nodeCalculatorFavorites', JSON.stringify([...this.favoriteTypes])); } catch { /* indisponível */ }
-        this.renderFavorites();
-    }
-
-    renderFavorites() {
-        const section = document.getElementById('favoritesSection');
-        const list = document.getElementById('favoritesList');
-        if (!section || !list) return;
-        list.innerHTML = '';
-        section.hidden = this.favoriteTypes.size === 0;
-
-        this.favoriteTypes.forEach(type => {
-            const meta = this.paletteMeta.get(type);
-            if (!meta) return;
-            const wrapper = document.createElement('div');
-            wrapper.className = 'node-option relative block';
-            const dragButton = document.createElement('button');
-            dragButton.className = DRAG_BTN_CLASS;
-            dragButton.type = 'button';
-            dragButton.dataset.type = type;
-            dragButton.innerHTML = meta.html;
-            wrapper.appendChild(dragButton);
-            wrapper.appendChild(this.createFavoriteButton(type));
-            list.appendChild(wrapper);
-            this.bindPaletteButton(dragButton);
-        });
-
-        document.querySelectorAll('.favorite-btn').forEach(button => {
-            const active = this.favoriteTypes.has(button.dataset.type);
-            button.classList.toggle('is-favorite', active);
-            button.innerHTML = `<span aria-hidden="true">${active ? '★' : '☆'}</span>`;
-            button.title = active ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
-            button.setAttribute('aria-label', button.title);
+            button.addEventListener('mousedown', event => this.startGhostDrag(event, type));
         });
     }
 
     initTabbar() {
         this.activeTab = null;
         this.tabbarPanel = document.getElementById('tabbarPanel');
-        this.tabbarPanelTitle = document.getElementById('tabbarPanelTitle');
         const tabButtons = document.querySelectorAll('#tabbar .tab-btn');
         const tabPanels = document.querySelectorAll('#tabbarPanel [data-tab-panel]');
         if (!this.tabbarPanel || !tabButtons.length) return;
@@ -141,8 +68,6 @@ class CanvasEngine {
                 panel.classList.toggle('hidden', !match);
                 if (match) panel.hidden = false;
             });
-            const activeBtn = [...tabButtons].find(btn => btn.dataset.tab === tabName);
-            if (this.tabbarPanelTitle && activeBtn) this.tabbarPanelTitle.textContent = activeBtn.textContent.trim();
         };
 
         this.closeTabbar = () => {
@@ -152,7 +77,6 @@ class CanvasEngine {
         };
 
         tabButtons.forEach(btn => btn.addEventListener('click', () => openTab(btn.dataset.tab)));
-        document.getElementById('tabbarClose')?.addEventListener('click', () => this.closeTabbar());
         this.workspace.addEventListener('mousedown', event => {
             if (this.activeTab && !event.target.closest('#tabbarDock')) this.closeTabbar();
         });
@@ -165,14 +89,17 @@ class CanvasEngine {
 
         this.workspace.addEventListener('mousedown', event => {
             const modifier = event.ctrlKey || event.metaKey;
-            if (event.target.classList.contains('connection-waypoint')) {
+            const isPort = event.target.classList.contains('node-port');
+            if (event.altKey && isPort) {
+                this.disconnectPort(event.target);
+            } else if (event.altKey && event.target.classList.contains('connection-hit')) {
+                this.disconnectConnection(event.target.dataset.connectionId);
+            } else if (event.target.classList.contains('connection-waypoint')) {
                 modifier ? this.removeWaypoint(event) : this.startWaypointDrag(event);
             } else if (event.target.classList.contains('connection-hit')) {
                 if (modifier) this.disconnectConnection(event.target.dataset.connectionId);
-            } else if (event.target.classList.contains('node-port') && modifier) {
-                this.disconnectPort(event.target);
-            } else if (event.target.classList.contains('port-out')) {
-                this.startConnection(event);
+            } else if (isPort) {
+                this.startConnection(event, modifier);
             } else if (!event.target.closest('.node')) {
                 if (event.button === 0 && modifier) this.startMarqueeSelection(event);
                 else if (event.button === 0 || event.button === 1) this.startPan(event);
@@ -207,7 +134,7 @@ class CanvasEngine {
     instantiateNode(type, id, x, y) {
         const constructors = {
             number: NumberNode,
-            decimal: DecimalNode,
+            inverter: InverterNode,
             pi: PiNode,
             euler: EulerNode,
             operation: OperationNode,
@@ -355,25 +282,38 @@ class CanvasEngine {
         const routes = this.connections
             .filter(connection => movingIds.has(connection.fromNode) && movingIds.has(connection.toNode))
             .map(connection => ({ connection: this.normalizeConnection(connection), points: connection.waypoints.map(point => ({ ...point })) }));
+        // Deslocamentos verticais que deixam reto cada fio entre um nó movido e um parado
+        const straightDys = this.connections
+            .filter(connection => movingIds.has(connection.fromNode) !== movingIds.has(connection.toNode))
+            .flatMap(connection => {
+                const points = this.connectionPoints(this.normalizeConnection(connection));
+                if (!points) return [];
+                if (movingIds.has(connection.toNode)) points.reverse();
+                return [points[1].y - points[0].y];
+            });
         const start = { x: event.clientX, y: event.clientY };
         let changed = false;
         const move = current => {
             const rawDx = (current.clientX - start.x) / this.scale;
             const rawDy = (current.clientY - start.y) / this.scale;
-            const free = current.altKey;
-            const snappedDx = free ? rawDx : snapToGrid(initial[0].x + rawDx) - initial[0].x;
-            const snappedDy = free ? rawDy : snapToGrid(initial[0].y + rawDy) - initial[0].y;
-            changed ||= Math.abs(snappedDx) + Math.abs(snappedDy) > 1;
+            const grid = current.ctrlKey || current.metaKey || current.shiftKey;
+            // Livre por padrão; só gruda de leve na altura que deixa um fio reto (Alt desliga)
+            const straightDy = current.altKey ? undefined : straightDys
+                .filter(dy => Math.abs(dy - rawDy) <= STRAIGHT_SNAP)
+                .sort((a, b) => Math.abs(a - rawDy) - Math.abs(b - rawDy))[0];
+            const dx = grid ? snapToGrid(initial[0].x + rawDx) - initial[0].x : rawDx;
+            const dy = grid ? snapToGrid(initial[0].y + rawDy) - initial[0].y : straightDy ?? rawDy;
+            changed ||= Math.abs(dx) + Math.abs(dy) > 1;
             initial.forEach(item => {
-                item.node.x = free ? item.x + rawDx : snapToGrid(item.x + snappedDx);
-                item.node.y = free ? item.y + rawDy : snapToGrid(item.y + snappedDy);
+                item.node.x = item.x + dx;
+                item.node.y = item.y + dy;
                 item.node.element.style.left = `${item.node.x}px`;
                 item.node.element.style.top = `${item.node.y}px`;
             });
             routes.forEach(route => {
                 route.connection.waypoints = route.points.map(point => ({
-                    x: free ? point.x + rawDx : snapToGrid(point.x + snappedDx),
-                    y: free ? point.y + rawDy : snapToGrid(point.y + snappedDy)
+                    x: point.x + dx,
+                    y: point.y + dy
                 }));
             });
             this.drawLines();
@@ -409,8 +349,9 @@ class CanvasEngine {
             const rect = this.workspace.getBoundingClientRect();
             if (current.clientX < rect.left || current.clientX > rect.right || current.clientY < rect.top || current.clientY > rect.bottom) return;
             const point = this.clientToCanvas(current.clientX, current.clientY);
-            const x = current.altKey ? point.x - previewWidth / 2 : snapToGrid(point.x - previewWidth / 2);
-            const y = current.altKey ? point.y - previewHeight / 2 : snapToGrid(point.y - previewHeight / 2);
+            const place = current.ctrlKey || current.metaKey || current.shiftKey ? snapToGrid : value => value;
+            const x = place(point.x - previewWidth / 2);
+            const y = place(point.y - previewHeight / 2);
             this.createNode(type, x, y, { silent: true });
             this.calculateGraph();
             this.commitHistory();
@@ -436,108 +377,36 @@ class CanvasEngine {
         };
     }
 
-    buildRoundedPath(vertices, maxRadius = 10) {
-        const clean = [];
-        vertices.forEach(pt => {
-            const prev = clean[clean.length - 1];
-            if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) > 0.5) clean.push(pt);
-        });
-        if (clean.length < 2) return '';
-        if (clean.length === 2) return `M ${clean[0].x} ${clean[0].y} L ${clean[1].x} ${clean[1].y}`;
+    // Spline no estilo Blueprint: sai e chega na horizontal, com a curva crescendo com a distância.
+    splinePath(points) {
+        const last = points.length - 1;
+        // Num ponto de rota, a curva passa no sentido em que o fio está indo
+        const direction = index => (index === 0 || index === last || points[index + 1].x >= points[index - 1].x ? 1 : -1);
+        const handleLength = (forwardDx, dy) => (forwardDx >= 0
+            ? (Math.min(forwardDx, 1000) + Math.min(dy, 1000)) / 3
+            : Math.min(-forwardDx, 200) + Math.min(dy, 200) / 2);
 
-        const parts = [`M ${clean[0].x} ${clean[0].y}`];
-        for (let i = 1; i < clean.length - 1; i += 1) {
-            const prev = clean[i - 1];
-            const curr = clean[i];
-            const next = clean[i + 1];
-            const v1x = prev.x - curr.x;
-            const v1y = prev.y - curr.y;
-            const v2x = next.x - curr.x;
-            const v2y = next.y - curr.y;
-            const len1 = Math.hypot(v1x, v1y);
-            const len2 = Math.hypot(v2x, v2y);
-            const r = Math.min(maxRadius, len1 / 2, len2 / 2);
-            if (r < 0.5) {
-                parts.push(`L ${curr.x} ${curr.y}`);
-                continue;
-            }
-            const p1x = curr.x + (v1x / len1) * r;
-            const p1y = curr.y + (v1y / len1) * r;
-            const p2x = curr.x + (v2x / len2) * r;
-            const p2y = curr.y + (v2y / len2) * r;
-            parts.push(`L ${p1x} ${p1y}`, `Q ${curr.x} ${curr.y} ${p2x} ${p2y}`);
-        }
-        const last = clean[clean.length - 1];
-        parts.push(`L ${last.x} ${last.y}`);
-        return parts.join(' ');
-    }
-
-    orthogonalVertices(start, end, laneOffset = 0, sourceNode = null, targetNode = null) {
-        const dx = end.x - start.x;
-        const dy = end.y - start.y;
-        if (dx >= 0 && Math.abs(dy) < 2) return [start, end];
-
-        const stub = GRID_SIZE;
-        const outX = start.x + stub;
-        const inX = end.x - stub;
-
-        if (outX <= inX) {
-            const rawMid = start.x + dx / 2 + laneOffset;
-            const midX = Math.max(outX, Math.min(inX, snapToGrid(rawMid)));
-            return [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end];
-        }
-
-        // Loop-back ou nós empilhados: contorna para fora das caixas dos nós
-        const srcTop = sourceNode ? sourceNode.y - 18 : start.y - 60;
-        const srcBottom = sourceNode ? sourceNode.y + (sourceNode.element.offsetHeight || 120) + 18 : start.y + 60;
-        const tgtTop = targetNode ? targetNode.y - 18 : end.y - 60;
-        const tgtBottom = targetNode ? targetNode.y + (targetNode.element.offsetHeight || 120) + 18 : end.y + 60;
-
-        let routeY;
-        if (srcBottom < tgtTop) {
-            routeY = snapToGrid((srcBottom + tgtTop) / 2);
-        } else if (tgtBottom < srcTop) {
-            routeY = snapToGrid((tgtBottom + srcTop) / 2);
-        } else {
-            const above = snapToGrid(Math.min(srcTop, tgtTop) - 12);
-            const below = snapToGrid(Math.max(srcBottom, tgtBottom) + 12);
-            routeY = Math.abs(start.y - above) <= Math.abs(start.y - below) ? above : below;
-        }
-        return [
-            start,
-            { x: outX, y: start.y },
-            { x: outX, y: routeY },
-            { x: inX, y: routeY },
-            { x: inX, y: end.y },
-            end
-        ];
-    }
-
-    curve(start, end, laneOffset = 0, sourceNode = null, targetNode = null) {
-        return this.buildRoundedPath(this.orthogonalVertices(start, end, laneOffset, sourceNode, targetNode), 10);
-    }
-
-    routePath(points, laneOffset = 0, sourceNode = null, targetNode = null) {
-        if (points.length === 2) {
-            return this.curve(points[0], points[1], laneOffset, sourceNode, targetNode);
-        }
-        const all = [points[0]];
-        for (let i = 0; i < points.length - 1; i += 1) {
+        let path = `M ${points[0].x} ${points[0].y}`;
+        for (let i = 0; i < last; i += 1) {
             const a = points[i];
             const b = points[i + 1];
-            const isFirst = i === 0;
-            const isLast = i === points.length - 2;
-            const seg = this.orthogonalVertices(a, b, isFirst ? laneOffset : 0, isFirst ? sourceNode : null, isLast ? targetNode : null);
-            all.push(...seg.slice(1));
+            const dy = Math.abs(b.y - a.y);
+            const outX = a.x + direction(i) * handleLength((b.x - a.x) * direction(i), dy);
+            const inX = b.x - direction(i + 1) * handleLength((b.x - a.x) * direction(i + 1), dy);
+            path += ` C ${outX} ${a.y} ${inX} ${b.y} ${b.x} ${b.y}`;
         }
-        return this.buildRoundedPath(all, 10);
+        return path;
     }
 
-    findNearestInputPort(clientX, clientY, sourceNodeId, radius = 24) {
+    wireColor(node) {
+        return node ? colorForType(node.type) : '#60a5fa';
+    }
+
+    findNearestPort(selector, clientX, clientY, ignoredNodeId, radius = 24) {
         let best = null;
         let bestDist = radius;
-        this.canvas.querySelectorAll('.port-in').forEach(port => {
-            if (port.dataset.node === sourceNodeId) return;
+        this.canvas.querySelectorAll(selector).forEach(port => {
+            if (port.dataset.node === ignoredNodeId) return;
             const rect = port.getBoundingClientRect();
             const cx = rect.left + rect.width / 2;
             const cy = rect.top + rect.height / 2;
@@ -556,90 +425,192 @@ class CanvasEngine {
         return connection;
     }
 
+    findPort(selector, nodeId, port) {
+        return this.canvas.querySelector(`${selector}[data-node="${nodeId}"][data-port="${port}"]`);
+    }
+
     connectionPoints(connection) {
-        const from = this.canvas.querySelector(`.port-out[data-node="${connection.fromNode}"][data-port="${connection.fromPort}"]`);
-        const to = this.canvas.querySelector(`.port-in[data-node="${connection.toNode}"][data-port="${connection.toPort}"]`);
+        const from = this.findPort('.port-out', connection.fromNode, connection.fromPort);
+        const to = this.findPort('.port-in', connection.toNode, connection.toPort);
         if (!from || !to) return null;
         return [this.portPoint(from), ...connection.waypoints.map(point => ({ ...point })), this.portPoint(to)];
     }
 
-    startConnection(event) {
+    // Arrasta um fio a partir de qualquer porta. Com `moveExisting`, solta a ponta do fio já ligado a ela.
+    startConnection(event, moveExisting = false) {
+        if (event.button !== 0) return;
         event.preventDefault();
         event.stopPropagation();
-        const source = event.target;
-        const sourceNode = this.nodes.get(source.dataset.node);
-        const wireColor = sourceNode
-            ? (sourceNode.type === 'pi' || sourceNode.type === 'euler' ? '#a855f7' : CATEGORY_COLORS[sourceNode.category()])
-            : '#60a5fa';
+        const pressed = event.target;
+        const pressedIsOutput = pressed.classList.contains('port-out');
+        const moved = moveExisting ? this.connections.find(item => (pressedIsOutput
+            ? item.fromNode === pressed.dataset.node && item.fromPort === pressed.dataset.port
+            : item.toNode === pressed.dataset.node && item.toPort === pressed.dataset.port)) : null;
+        if (moveExisting && !moved) return;
+
+        const fixedIsOutput = moved ? !pressedIsOutput : pressedIsOutput;
+        const fixed = !moved ? pressed : fixedIsOutput
+            ? this.findPort('.port-out', moved.fromNode, moved.fromPort)
+            : this.findPort('.port-in', moved.toNode, moved.toPort);
+        const targetSelector = fixedIsOutput ? '.port-in' : '.port-out';
+        const waypoints = moved?.waypoints || [];
+        const linkTo = port => {
+            const [from, to] = fixedIsOutput ? [fixed, port] : [port, fixed];
+            return { fromNode: from.dataset.node, fromPort: from.dataset.port, toNode: to.dataset.node, toPort: to.dataset.port, waypoints };
+        };
+
         const temp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         temp.classList.add('connection-temp');
-        temp.style.setProperty('--wire-color', wireColor);
+        const baseColor = this.wireColor(this.nodes.get(fixed.dataset.node));
+        temp.style.setProperty('--wire-color', baseColor);
         this.svg.appendChild(temp);
-        const start = this.portPoint(source);
+        const movedWire = moved && document.getElementById(`wire_${moved.id}`);
+        if (movedWire) movedWire.style.visibility = 'hidden';
+
+        const start = this.portPoint(fixed);
         let hoveredPort = null;
-        const clearHover = () => {
-            if (!hoveredPort) return;
-            hoveredPort.style.transform = '';
-            hoveredPort.style.boxShadow = '';
-            hoveredPort = null;
+        const setHover = port => {
+            if (port === hoveredPort) return;
+            if (hoveredPort) { hoveredPort.style.transform = ''; hoveredPort.style.boxShadow = ''; }
+            hoveredPort = port;
+            // Vermelho avisa, antes de soltar, que a ligação será recusada
+            const color = port && this.connectionError(linkTo(port), moved) ? '#ff5d5d' : baseColor;
+            temp.style.setProperty('--wire-color', color);
+            if (!port) return;
+            port.style.transform = 'translateY(-50%) scale(1.45)';
+            port.style.boxShadow = `0 0 0 4px ${color}44`;
         };
         const move = current => {
-            const snapped = this.findNearestInputPort(current.clientX, current.clientY, source.dataset.node);
-            if (snapped !== hoveredPort) {
-                clearHover();
-                hoveredPort = snapped;
-                if (hoveredPort) {
-                    hoveredPort.style.transform = 'translateY(-50%) scale(1.45)';
-                    hoveredPort.style.boxShadow = `0 0 0 4px ${wireColor}44`;
-                }
-            }
-            const rect = this.canvas.getBoundingClientRect();
-            const end = hoveredPort
-                ? this.portPoint(hoveredPort)
-                : { x: (current.clientX - rect.left) / this.scale, y: (current.clientY - rect.top) / this.scale };
-            const targetNode = hoveredPort ? this.nodes.get(hoveredPort.dataset.node) : null;
-            temp.setAttribute('d', this.curve(start, end, 0, sourceNode, targetNode));
+            setHover(this.findNearestPort(targetSelector, current.clientX, current.clientY, fixed.dataset.node));
+            const end = hoveredPort ? this.portPoint(hoveredPort) : this.clientToCanvas(current.clientX, current.clientY);
+            temp.setAttribute('d', this.splinePath(fixedIsOutput ? [start, ...waypoints, end] : [end, ...waypoints, start]));
         };
         const up = current => {
-            const target = current.target.closest?.('.port-in') || hoveredPort;
-            clearHover();
-            temp.remove();
             document.removeEventListener('mousemove', move);
             document.removeEventListener('mouseup', up);
-            if (!target) return;
-            const connection = {
-                id: `connection_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-                fromNode: source.dataset.node,
-                fromPort: source.dataset.port,
-                toNode: target.dataset.node,
-                toPort: target.dataset.port,
-                waypoints: []
-            };
-            if (connection.fromNode === connection.toNode) {
-                this.showToast('Um nó não pode ser conectado a ele mesmo.');
-                return;
+            const target = current.target.closest?.(targetSelector) || hoveredPort;
+            setHover(null);
+            if (movedWire) movedWire.style.visibility = '';
+            if (target) {
+                temp.remove();
+                this.connect(linkTo(target), moved);
+            } else if (!moved && this.workspace.contains(current.target) && !current.target.closest('.node')) {
+                this.openWireMenu(current.clientX, current.clientY, fixed, () => temp.remove());
+            } else {
+                temp.remove();
             }
-            const acceptedType = target.dataset.acceptType;
-            if (acceptedType && this.nodes.get(connection.fromNode)?.type !== acceptedType) {
-                const symbol = acceptedType === 'pi' ? 'π' : acceptedType === 'euler' ? 'e' : 'da constante';
-                this.showToast(`A entrada ${symbol} aceita apenas o núcleo ${symbol}.`);
-                return;
-            }
-            const remaining = this.connections.filter(item => !(
-                (item.toNode === connection.toNode && item.toPort === connection.toPort)
-                || (item.fromNode === connection.fromNode && item.fromPort === connection.fromPort)
-            ));
-            if (this.wouldCreateCycle(connection, remaining)) {
-                this.showToast('Essa conexão criaria um ciclo inválido.');
-                return;
-            }
-            this.connections = [...remaining, connection];
-            this.drawLines();
-            this.calculateGraph();
-            this.commitHistory();
         };
         document.addEventListener('mousemove', move);
         document.addEventListener('mouseup', up);
+    }
+
+    // Conexões que continuam se `link` for criado: cada porta aceita um único fio
+    connectionsBeside(link, replaced = null) {
+        return this.connections.filter(item => item !== replaced
+            && !(item.toNode === link.toNode && item.toPort === link.toPort)
+            && !(item.fromNode === link.fromNode && item.fromPort === link.fromPort));
+    }
+
+    connectionError(link, replaced = null) {
+        if (link.fromNode === link.toNode) return 'Um nó não pode ser conectado a ele mesmo.';
+        const acceptedType = this.findPort('.port-in', link.toNode, link.toPort)?.dataset.acceptType;
+        const fromType = this.nodes.get(link.fromNode)?.type;
+        if (fromType === 'inverter' && acceptedType !== 'inverter') return 'O Inversor só se conecta à entrada de inversão de um Gerador.';
+        if (acceptedType && fromType !== acceptedType) {
+            if (acceptedType === 'inverter') return 'A entrada de inversão aceita apenas o Inversor.';
+            const symbol = acceptedType === 'pi' ? 'π' : acceptedType === 'euler' ? 'e' : 'da constante';
+            return `A entrada ${symbol} aceita apenas o núcleo ${symbol}.`;
+        }
+        if (this.wouldCreateCycle(link, this.connectionsBeside(link, replaced))) return 'Essa conexão criaria um ciclo inválido.';
+        return null;
+    }
+
+    connect(link, replaced = null) {
+        const error = this.connectionError(link, replaced);
+        if (error) { this.showToast(error); return; }
+        this.connections = [...this.connectionsBeside(link, replaced), this.normalizeConnection({ ...link })];
+        this.drawLines();
+        this.calculateGraph();
+        this.commitHistory();
+    }
+
+    // Menu aberto ao soltar um fio no vazio: cria o nó escolhido já conectado
+    openWireMenu(clientX, clientY, fixed, onClose) {
+        const fixedIsOutput = fixed.classList.contains('port-out');
+        const fixedIsInverter = this.nodes.get(fixed.dataset.node).type === 'inverter';
+        const acceptedType = fixed.dataset.acceptType;
+        const isCompatible = type => {
+            if (fixedIsInverter) return type === 'number';
+            if (fixedIsOutput) return !INPUT_TYPES.has(type);
+            return acceptedType ? type === acceptedType : type !== 'inverter' && !GEOMETRY_TYPES.has(type);
+        };
+
+        const menu = document.createElement('div');
+        menu.className = 'fixed z-[120] w-[240px] p-2 flex flex-col gap-1.5 rounded-md bg-[#151b28] border border-[#2c364d] shadow-[0_14px_32px_rgba(0,0,0,0.55)]';
+        menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-label', 'Criar nó conectado');
+        menu.innerHTML = `
+            <input type="search" placeholder="Buscar nó..." aria-label="Buscar nó" class="w-full h-7 px-2 rounded bg-[#101520] border border-[#2a344a] text-[11px] text-[#e6edf8] placeholder-[#647494] outline-none focus:border-[#f59e0b]/70">
+            <div class="max-h-[240px] overflow-y-auto pr-1 flex flex-col gap-1"></div>`;
+        const search = menu.querySelector('input');
+        const list = menu.querySelector('div');
+
+        const close = () => {
+            document.removeEventListener('mousedown', closeOutside, true);
+            menu.remove();
+            onClose();
+        };
+        const closeOutside = event => { if (!menu.contains(event.target)) close(); };
+
+        document.querySelectorAll('.component-section .drag-btn').forEach(button => {
+            const { type } = button.dataset;
+            if (!isCompatible(type)) return;
+            const option = button.cloneNode(true);
+            option.classList.remove('hidden');
+            option.addEventListener('click', () => {
+                close();
+                this.createConnectedNode(type, clientX, clientY, fixed);
+            });
+            list.appendChild(option);
+        });
+
+        search.addEventListener('input', () => {
+            const query = search.value.trim().toLowerCase();
+            [...list.children].forEach(option => option.classList.toggle('hidden', !option.textContent.toLowerCase().includes(query)));
+        });
+        menu.addEventListener('keydown', event => {
+            event.stopPropagation();
+            if (event.key === 'Escape') close();
+            else if (event.key === 'Enter' && event.target === search) list.querySelector('.drag-btn:not(.hidden)')?.click();
+        });
+
+        document.body.appendChild(menu);
+        menu.style.left = `${Math.max(8, Math.min(clientX, window.innerWidth - menu.offsetWidth - 8))}px`;
+        menu.style.top = `${Math.max(8, Math.min(clientY, window.innerHeight - menu.offsetHeight - 8))}px`;
+        document.addEventListener('mousedown', closeOutside, true);
+        search.focus();
+    }
+
+    createConnectedNode(type, clientX, clientY, fixed) {
+        if (!fixed.isConnected) return;
+        const drop = this.clientToCanvas(clientX, clientY);
+        const node = this.createNode(type, drop.x, drop.y, { silent: true });
+        if (!node) return;
+        const fixedIsOutput = fixed.classList.contains('port-out');
+        const ports = [...node.element.querySelectorAll(fixedIsOutput ? '.port-in' : '.port-out')];
+        const fixedType = this.nodes.get(fixed.dataset.node).type;
+        const port = ports.find(item => item.dataset.acceptType === fixedType) || ports.find(item => !item.dataset.acceptType);
+
+        // Põe a porta onde o fio foi solto, alinhada à outra ponta se estiver perto
+        const point = this.portPoint(port);
+        const fixedY = this.portPoint(fixed).y;
+        node.x += drop.x - point.x;
+        node.y += (Math.abs(fixedY - drop.y) <= GRID_SIZE / 2 ? fixedY : drop.y) - point.y;
+        node.element.style.left = `${node.x}px`;
+        node.element.style.top = `${node.y}px`;
+
+        const [from, to] = fixedIsOutput ? [fixed, port] : [port, fixed];
+        this.connect({ fromNode: from.dataset.node, fromPort: from.dataset.port, toNode: to.dataset.node, toPort: to.dataset.port });
     }
 
     wouldCreateCycle(candidate, connections = this.connections) {
@@ -692,8 +663,7 @@ class CanvasEngine {
     addWaypoint(connectionId, clientX, clientY) {
         const connection = this.connections.find(item => this.normalizeConnection(item).id === connectionId);
         if (!connection) return;
-        const rawPoint = this.clientToCanvas(clientX, clientY);
-        const point = { x: snapToGrid(rawPoint.x), y: snapToGrid(rawPoint.y) };
+        const point = this.clientToCanvas(clientX, clientY);
         const points = this.connectionPoints(connection);
         if (!points) return;
         let segmentIndex = 0;
@@ -716,13 +686,17 @@ class CanvasEngine {
         const index = Number(event.target.dataset.index);
         if (!connection || !connection.waypoints[index]) return;
         const initial = { ...connection.waypoints[index] };
+        const points = this.connectionPoints(connection) || [];
+        const neighborYs = [points[index], points[index + 2]].filter(Boolean).map(point => point.y);
         const start = { x: event.clientX, y: event.clientY };
         let changed = false;
         const move = current => {
             const dx = (current.clientX - start.x) / this.scale;
             const dy = (current.clientY - start.y) / this.scale;
-            const nextX = current.altKey ? initial.x + dx : snapToGrid(initial.x + dx);
-            const nextY = current.altKey ? initial.y + dy : snapToGrid(initial.y + dy);
+            const grid = current.ctrlKey || current.metaKey || current.shiftKey;
+            const straightY = current.altKey ? undefined : neighborYs.find(y => Math.abs(y - initial.y - dy) <= STRAIGHT_SNAP);
+            const nextX = grid ? snapToGrid(initial.x + dx) : initial.x + dx;
+            const nextY = grid ? snapToGrid(initial.y + dy) : straightY ?? initial.y + dy;
             changed ||= Math.abs(nextX - initial.x) + Math.abs(nextY - initial.y) > 1;
             connection.waypoints[index] = { x: nextX, y: nextY };
             this.drawLines();
@@ -750,20 +724,12 @@ class CanvasEngine {
 
     drawLines() {
         this.svg.querySelectorAll('.connection, .connection-hit, .connection-waypoint').forEach(element => element.remove());
-        const sourceCounts = new Map();
         this.connections.forEach(rawConnection => {
             const connection = this.normalizeConnection(rawConnection);
             const points = this.connectionPoints(connection);
             if (!points) return;
-            const sourceNode = this.nodes.get(connection.fromNode);
-            const targetNode = this.nodes.get(connection.toNode);
-            const idx = sourceCounts.get(connection.fromNode) || 0;
-            sourceCounts.set(connection.fromNode, idx + 1);
-            const laneOffset = idx * 12;
-            const pathData = this.routePath(points, laneOffset, sourceNode, targetNode);
-            const wireColor = sourceNode
-                ? (sourceNode.type === 'pi' || sourceNode.type === 'euler' ? '#a855f7' : CATEGORY_COLORS[sourceNode.category()])
-                : '#60a5fa';
+            const pathData = this.splinePath(points);
+            const wireColor = this.wireColor(this.nodes.get(connection.fromNode));
 
             const hitArea = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             hitArea.classList.add('connection-hit');
@@ -870,7 +836,6 @@ class CanvasEngine {
     }
 
     calculateGraph() {
-        document.querySelectorAll('.port-preview').forEach(element => { element.textContent = '—'; });
         this.evaluationStack.clear();
         this.nodes.forEach(node => {
             try { this.evaluateNode(node.id); } catch { /* nós incompletos */ }
@@ -891,10 +856,7 @@ class CanvasEngine {
         if (!connection) return 0;
         const source = this.nodes.get(connection.fromNode);
         if (!source) return 0;
-        const value = this.evaluateNode(source.id)[connection.fromPort] ?? 0;
-        const preview = document.getElementById(`prev_${port}_${nodeId}`);
-        if (preview) preview.textContent = source.format(value);
-        return value;
+        return this.evaluateNode(source.id)[connection.fromPort] ?? 0;
     }
 
     copySelected() {
@@ -924,7 +886,7 @@ class CanvasEngine {
         const idMap = new Map();
         this.clearSelection();
         this.clipboard.nodes.forEach(data => {
-            const node = this.createNode(data.type, snapToGrid(data.x + offset), snapToGrid(data.y + offset), { state: data.state, silent: true });
+            const node = this.createNode(data.type, data.x + offset, data.y + offset, { state: data.state, silent: true });
             if (!node) return;
             idMap.set(data.oldId, node.id);
             this.selectedNodes.add(node);
@@ -936,7 +898,7 @@ class CanvasEngine {
                 id: `connection_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
                 fromNode: idMap.get(connection.fromNode),
                 toNode: idMap.get(connection.toNode),
-                waypoints: (connection.waypoints || []).map(point => ({ x: snapToGrid(point.x + offset), y: snapToGrid(point.y + offset) }))
+                waypoints: (connection.waypoints || []).map(point => ({ x: point.x + offset, y: point.y + offset }))
             });
         });
         this.updateSelectionUI();

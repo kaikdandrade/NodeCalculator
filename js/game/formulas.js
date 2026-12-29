@@ -4,13 +4,37 @@
     const app = window.app;
     const cfg = window.GameConfig;
     const state = window.GameState;
+    const { game } = state;
 
-    const wrapExpr = expr => (/^[+-]?[\d.,]+$|^[πe]$|^√[\d.,πe]+$|^\|.*\|$|^[a-zA-ZÀ-ÿ]+\(.*\)$/.test(expr) ? expr : `(${expr})`);
+    // Força de ligação do operador que cada nó gera; ausente = termo atômico (4).
+    // 0 marca formas ambíguas ao lado de qualquer operador, como "a mod b" e "n√a".
+    const OPERATION_PRECEDENCE = { add: 1, subtract: 1, multiply: 2, divide: 2 };
+    const TEXT_PRECEDENCE = { modulo: 0, root: 0, average: 2, percentage: 2, power: 3, sqrt: 3, hypotenuse: 3 };
+    const LATEX_PRECEDENCE = { modulo: 0, average: 3, percentage: 2, power: 3 };
 
-    const getInputExpr = (nodeId, port, seen) => {
+    const isNegative = node => node instanceof NumberNode && node.emitValue() < 0;
+    const textPrecedence = node => (isNegative(node) ? 0 : node?.type === 'operation' ? OPERATION_PRECEDENCE[node.operationType] : TEXT_PRECEDENCE[node?.type]) ?? 4;
+    const latexPrecedence = node => {
+        if (isNegative(node)) return 0;
+        if (node?.type !== 'operation') return LATEX_PRECEDENCE[node?.type] ?? 4;
+        return node.operationType === 'divide' ? 3 : OPERATION_PRECEDENCE[node.operationType] ?? 4;
+    };
+
+    const latexParens = expr => `\\left(${expr}\\right)`;
+
+    // Expressão ligada à porta, entre parênteses se ligar mais fraco que `min`.
+    const getInputExpr = (nodeId, port, seen, min = 0) => {
         const conn = app.connections.find(c => c.toNode === nodeId && c.toPort === port);
         if (!conn) return '0';
-        return buildFormula(conn.fromNode, conn.fromPort, seen);
+        const expr = buildFormula(conn.fromNode, conn.fromPort, seen);
+        return textPrecedence(app.nodes.get(conn.fromNode)) < min ? `(${expr})` : expr;
+    };
+
+    const getInputLatex = (nodeId, port, seen, min = 0) => {
+        const conn = app.connections.find(c => c.toNode === nodeId && c.toPort === port);
+        if (!conn) return '0';
+        const expr = buildLatex(conn.fromNode, conn.fromPort, seen);
+        return latexPrecedence(app.nodes.get(conn.fromNode)) < min ? latexParens(expr) : expr;
     };
 
     const buildFormula = (nodeId, port = 'out', seen = new Set()) => {
@@ -19,6 +43,7 @@
         if (!node) return '0';
         const nextSeen = new Set(seen);
         nextSeen.add(nodeId);
+        const arg = (name, min) => getInputExpr(nodeId, name, nextSeen, min);
 
         if (node instanceof NumberNode) return node.format(node.emitValue());
         if (node.type === 'pi') return 'π';
@@ -26,104 +51,134 @@
 
         if (node.type === 'operation') {
             const sym = { add: '+', subtract: '−', multiply: '×', divide: '÷' }[node.operationType] || '+';
-            const parts = Array.from({ length: node.inputCount }, (_, i) => getInputExpr(nodeId, `in${i + 1}`, nextSeen));
-            return parts.map((p, i) => (i > 0 && sym !== '+' ? wrapExpr(p) : p)).join(` ${sym} `);
+            const own = textPrecedence(node);
+            const rest = sym === '+' ? own : own + 1;
+            return Array.from({ length: node.inputCount }, (_, i) => arg(`in${i + 1}`, i ? rest : own)).join(` ${sym} `);
         }
 
-        const in1 = getInputExpr(nodeId, 'in1', nextSeen);
-        const in2 = getInputExpr(nodeId, 'in2', nextSeen);
-        const inVal = getInputExpr(nodeId, 'in', nextSeen);
-
         switch (node.type) {
-            case 'average':    return `(${in1} + ${in2}) / 2`;
-            case 'minimum':    return `min(${in1}, ${in2})`;
-            case 'maximum':    return `max(${in1}, ${in2})`;
-            case 'modulo':     return `${wrapExpr(in1)} mod ${wrapExpr(in2)}`;
-            case 'power':      return `${wrapExpr(in1)}^${wrapExpr(in2)}`;
-            case 'root':       return `${wrapExpr(in2)}√${wrapExpr(in1)}`;
-            case 'percentage': return `${wrapExpr(in1)} × ${wrapExpr(in2)}%`;
-            case 'log':        return `log_${wrapExpr(in2)}(${in1})`;
-            case 'sqrt':       return `√${wrapExpr(inVal)}`;
-            case 'absolute':   return `|${inVal}|`;
-            case 'round':      return `≈(${inVal})`;
-            case 'sine':       return `sen(${inVal})`;
-            case 'cosine':     return `cos(${inVal})`;
-            case 'tangent':    return `tan(${inVal})`;
+            case 'average':    return `(${arg('in1', 1)} + ${arg('in2', 1)}) / 2`;
+            case 'minimum':    return `min(${arg('in1')}, ${arg('in2')})`;
+            case 'maximum':    return `max(${arg('in1')}, ${arg('in2')})`;
+            case 'modulo':     return `${arg('in1', 3)} mod ${arg('in2', 3)}`;
+            case 'power':      return `${arg('in1', 4)}^${arg('in2', 4)}`;
+            case 'root':       return `${arg('in2', 4)}√${arg('in1', 4)}`;
+            case 'percentage': return `${arg('in1', 2)} × ${arg('in2', 4)}%`;
+            case 'log':        return `log_${arg('in2', 4)}(${arg('in1')})`;
+            case 'sqrt':       return `√${arg('in', 4)}`;
+            case 'absolute':   return `|${arg('in')}|`;
+            case 'round':      return `≈(${arg('in')})`;
+            case 'sine':       return `sen(${arg('in')})`;
+            case 'cosine':     return `cos(${arg('in')})`;
+            case 'tangent':    return `tan(${arg('in')})`;
             case 'area':       return `Área(${node.shape || 'circle'})`;
             case 'perimeter':  return `Perím(${node.shape || 'circle'})`;
             case 'volume':     return `Vol(${node.shape || 'sphere'})`;
-            case 'hypotenuse': return `√(${wrapExpr(in1)}² + ${wrapExpr(in2)}²)`;
-            case 'distance2d': {
-                const x1 = getInputExpr(nodeId, 'x1', nextSeen);
-                const y1 = getInputExpr(nodeId, 'y1', nextSeen);
-                const x2 = getInputExpr(nodeId, 'x2', nextSeen);
-                const y2 = getInputExpr(nodeId, 'y2', nextSeen);
-                return `d((${x1},${y1}),(${x2},${y2}))`;
-            }
-            default: return inVal;
+            case 'hypotenuse': return `√(${arg('in1', 4)}² + ${arg('in2', 4)}²)`;
+            case 'distance2d': return `d((${arg('x1')},${arg('y1')}),(${arg('x2')},${arg('y2')}))`;
+            default: return arg('in');
         }
     };
 
-    const getInputHtml = (nodeId, port, seen) => {
-        const conn = app.connections.find(c => c.toNode === nodeId && c.toPort === port);
-        if (!conn) return '0';
-        return buildFormulaHTML(conn.fromNode, conn.fromPort, seen);
-    };
-
-    const buildFormulaHTML = (nodeId, port = 'out', seen = new Set()) => {
-        if (seen.has(nodeId)) return '∞';
+    const buildLatex = (nodeId, port = 'out', seen = new Set()) => {
+        if (seen.has(nodeId)) return '\\infty';
         const node = app.nodes.get(nodeId);
         if (!node) return '0';
         const nextSeen = new Set(seen);
         nextSeen.add(nodeId);
+        const arg = (name, min) => getInputLatex(nodeId, name, nextSeen, min);
 
-        if (node instanceof NumberNode) return escapeHtml(node.format(node.emitValue()));
-        if (node.type === 'pi') return 'π';
+        if (node instanceof NumberNode) return node.format(node.emitValue()).replace(',', '{,}');
+        if (node.type === 'pi') return '\\pi';
         if (node.type === 'euler') return 'e';
 
         if (node.type === 'operation') {
+            const ports = Array.from({ length: node.inputCount }, (_, i) => `in${i + 1}`);
             if (node.operationType === 'divide') {
-                const parts = Array.from({ length: node.inputCount }, (_, i) => getInputHtml(nodeId, `in${i + 1}`, nextSeen));
-                return parts.reduce((acc, cur) => fractionHtml(acc, cur));
+                return ports.map(name => arg(name)).reduce((num, den) => `\\frac{${num}}{${den}}`);
             }
-            const sym = { add: '+', subtract: '−', multiply: '×' }[node.operationType] || '+';
-            const parts = Array.from({ length: node.inputCount }, (_, i) => getInputHtml(nodeId, `in${i + 1}`, nextSeen));
-            return parts.join(` ${sym} `);
+            const sym = { add: '+', subtract: '-', multiply: '\\times' }[node.operationType] || '+';
+            const own = latexPrecedence(node);
+            const rest = sym === '+' ? own : own + 1;
+            return ports.map((name, i) => arg(name, i ? rest : own)).join(` ${sym} `);
         }
-
-        const in1 = getInputHtml(nodeId, 'in1', nextSeen);
-        const in2 = getInputHtml(nodeId, 'in2', nextSeen);
-        const inVal = getInputHtml(nodeId, 'in', nextSeen);
 
         switch (node.type) {
-            case 'average':    return fractionHtml(`${in1} + ${in2}`, '2');
-            case 'minimum':    return `min(${in1}, ${in2})`;
-            case 'maximum':    return `max(${in1}, ${in2})`;
-            case 'modulo':     return `${in1} mod ${in2}`;
-            case 'power':      return `${in1}<sup>${in2}</sup>`;
-            case 'root':       return `<sup>${in2}</sup>√${in1}`;
-            case 'percentage': return `${in1} × ${in2}%`;
-            case 'log':        return `log<sub>${in2}</sub>(${in1})`;
-            case 'sqrt':       return `√${inVal}`;
-            case 'absolute':   return `|${inVal}|`;
-            case 'round':      return `≈(${inVal})`;
-            case 'sine':       return `sen(${inVal})`;
-            case 'cosine':     return `cos(${inVal})`;
-            case 'tangent':    return `tan(${inVal})`;
-            case 'area':       return `Área(${escapeHtml(node.shape || 'circle')})`;
-            case 'perimeter':  return `Perím(${escapeHtml(node.shape || 'circle')})`;
-            case 'volume':     return `Vol(${escapeHtml(node.shape || 'sphere')})`;
-            case 'hypotenuse': return `√(${in1}² + ${in2}²)`;
-            case 'distance2d': {
-                const x1 = getInputHtml(nodeId, 'x1', nextSeen);
-                const y1 = getInputHtml(nodeId, 'y1', nextSeen);
-                const x2 = getInputHtml(nodeId, 'x2', nextSeen);
-                const y2 = getInputHtml(nodeId, 'y2', nextSeen);
-                return `d((${x1},${y1}),(${x2},${y2}))`;
-            }
-            default: return inVal;
+            case 'average':    return `\\frac{${arg('in1', 1)} + ${arg('in2', 1)}}{2}`;
+            case 'minimum':    return `\\min${latexParens(`${arg('in1')},\\, ${arg('in2')}`)}`;
+            case 'maximum':    return `\\max${latexParens(`${arg('in1')},\\, ${arg('in2')}`)}`;
+            case 'modulo':     return `${arg('in1', 3)} \\bmod ${arg('in2', 3)}`;
+            case 'power':      return `{${arg('in1', 4)}}^{${arg('in2')}}`;
+            case 'root':       return `\\sqrt[${arg('in2')}]{${arg('in1')}}`;
+            case 'percentage': return `${arg('in1', 2)} \\times ${arg('in2', 4)}\\%`;
+            case 'log':        return `\\log_{${arg('in2')}}${latexParens(arg('in1'))}`;
+            case 'sqrt':       return `\\sqrt{${arg('in')}}`;
+            case 'absolute':   return `\\left|${arg('in')}\\right|`;
+            case 'round':      return `{\\approx}${latexParens(arg('in'))}`;
+            case 'sine':       return `\\operatorname{sen}${latexParens(arg('in'))}`;
+            case 'cosine':     return `\\cos${latexParens(arg('in'))}`;
+            case 'tangent':    return `\\tan${latexParens(arg('in'))}`;
+            case 'area':       return `\\text{Área(${node.shape || 'circle'})}`;
+            case 'perimeter':  return `\\text{Perím(${node.shape || 'circle'})}`;
+            case 'volume':     return `\\text{Vol(${node.shape || 'sphere'})}`;
+            case 'hypotenuse': return `\\sqrt{{${arg('in1', 4)}}^2 + {${arg('in2', 4)}}^2}`;
+            case 'distance2d': return `d${latexParens(`(${arg('x1')},\\, ${arg('y1')}),\\, (${arg('x2')},\\, ${arg('y2')})`)}`;
+            default: return arg('in');
         }
     };
+
+    // Sem o KaTeX (CDN fora do ar), mostra a fórmula em texto.
+    const mathHtml = (latex, text, displayMode = false) => (window.katex
+        ? window.katex.renderToString(latex, { throwOnError: false, strict: false, displayMode })
+        : text);
+
+    // Reduz a fonte até a fórmula caber na largura; abaixo de 7px só o painel ampliado resolve.
+    const fitFormula = element => {
+        element.style.fontSize = '';
+        if (!element.clientWidth || element.scrollWidth <= element.clientWidth) return;
+        const { fontSize, paddingLeft, paddingRight } = getComputedStyle(element);
+        const padding = parseFloat(paddingLeft) + parseFloat(paddingRight);
+        const ratio = (element.clientWidth - padding) / (element.scrollWidth - padding);
+        element.style.fontSize = `${Math.max(7, Math.floor(parseFloat(fontSize) * ratio * 10) / 10)}px`;
+    };
+
+    // Devolve true se o conteúdo mudou. `latex` nulo mostra só o texto.
+    const showFormula = (element, latex, text) => {
+        const key = latex ?? '';
+        if (!element || (element.dataset.latex === key && element.dataset.text === text)) return false;
+        element.dataset.latex = key;
+        element.dataset.text = text;
+        if (latex === null) element.textContent = text;
+        else element.innerHTML = mathHtml(latex, text);
+        fitFormula(element);
+        return true;
+    };
+
+    /* ---------- Painel com a fórmula ampliada ao passar o mouse ---------- */
+    const zoomPanel = document.createElement('div');
+    zoomPanel.className = 'fixed z-[125] hidden max-w-[calc(100vw-16px)] py-2 px-4 overflow-hidden whitespace-nowrap pointer-events-none rounded-md bg-[#101520] border border-[#3e4c6b] text-[#e6edf8] text-[18px] shadow-[0_14px_32px_rgba(0,0,0,0.55)]';
+    zoomPanel.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(zoomPanel);
+
+    document.addEventListener('mouseover', event => {
+        const source = event.target.closest?.('[data-latex]');
+        zoomPanel.classList.toggle('hidden', !source?.dataset.latex);
+        if (!source?.dataset.latex) return;
+        zoomPanel.innerHTML = mathHtml(source.dataset.latex, source.dataset.text, true);
+        zoomPanel.style.left = '0px';
+        fitFormula(zoomPanel);
+        const rect = source.getBoundingClientRect();
+        const left = rect.left + rect.width / 2 - zoomPanel.offsetWidth / 2;
+        const above = rect.top - zoomPanel.offsetHeight - 8;
+        zoomPanel.style.left = `${Math.max(8, Math.min(left, window.innerWidth - zoomPanel.offsetWidth - 8))}px`;
+        zoomPanel.style.top = `${above >= 8 ? above : rect.bottom + 8}px`;
+    });
+
+    // As fontes do KaTeX chegam depois da primeira medida
+    document.fonts.addEventListener('loadingdone', () => {
+        document.querySelectorAll('[data-latex]').forEach(fitFormula);
+        app.drawLines();
+    });
 
     const analyzeDelivery = converterNodeId => {
         const converterNode = app.nodes.get(converterNodeId);
@@ -161,7 +216,7 @@
             if (profile.irrational) hasIrrational = true;
             if (profile.mult >= topMult) { topMult = profile.mult; topTag = profile.tag; }
 
-            if (node instanceof NumberNode) basePower += Math.max(1, node.emitValue());
+            if (node instanceof NumberNode) basePower += Math.max(1, Math.abs(node.emitValue()));
             else if (node.type === 'pi' || node.type === 'euler') basePower += 2;
 
             app.connections
@@ -192,91 +247,112 @@
         };
     };
 
-    const evaluateOrderInput = orderNodeId => {
-        const hasInput = app.connections.some(c => c.toNode === orderNodeId && c.toPort === 'in');
-        const types = new Set();
-        const opTypes = new Set();
-        if (hasInput) {
-            const visited = new Set();
-            const stack = app.connections.filter(c => c.toNode === orderNodeId).map(c => c.fromNode);
-            while (stack.length) {
-                const id = stack.pop();
-                if (visited.has(id)) continue;
-                visited.add(id);
-                const n = app.nodes.get(id);
-                if (!n) continue;
-                types.add(n.type);
-                if (n.type === 'operation' && n.operationType) opTypes.add(n.operationType);
-                app.connections.filter(c => c.toNode === id).forEach(c => stack.push(c.fromNode));
+    /* ---------- Reconhecimento da fórmula entregue no nó Pedidos ---------- */
+    const ANY_ORDER = new Set(['add', 'multiply', 'average', 'minimum', 'maximum']);
+
+    const makeTree = (op, args) => {
+        // (a + b) + c e a + (b + c) viram a mesma soma de três termos; o mesmo vale para o produto
+        const terms = op === 'add' || op === 'multiply' ? args.flatMap(arg => (arg.op === op ? arg.args : [arg])) : args;
+        const keys = terms.map(term => term.key);
+        if (ANY_ORDER.has(op)) keys.sort();
+        return { op, args: terms, key: `${op}(${keys.join(';')})` };
+    };
+
+    // Árvore da expressão ligada à porta, ou null se faltar alguma entrada
+    const inputTree = (nodeId, port) => {
+        const conn = app.connections.find(c => c.toNode === nodeId && c.toPort === port);
+        const node = conn && app.nodes.get(conn.fromNode);
+        if (!node) return null;
+        if (node instanceof NumberNode) return { op: 'number', args: [], key: String(node.emitValue()) };
+        if (node.type === 'pi' || node.type === 'euler') return makeTree(node.type, []);
+        const unary = ['sqrt', 'absolute', 'round', 'sine', 'cosine', 'tangent'].includes(node.type);
+        const ports = unary ? ['in'] : Array.from({ length: node.inputCount || 2 }, (_, i) => `in${i + 1}`);
+        const args = ports.map(name => inputTree(node.id, name));
+        if (args.includes(null)) return null;
+        const op = node.type === 'operation' ? node.operationType : node.type;
+        // a − b − c é (a − b) − c
+        if (op === 'subtract' || op === 'divide') return args.reduce((left, right) => makeTree(op, [left, right]));
+        return makeTree(op, args);
+    };
+
+    // Tenta casar o padrão com a árvore; `vars` guarda a expressão de cada letra já usada
+    function* matchPattern(pattern, tree, vars = {}) {
+        if (typeof pattern === 'string') {
+            if (!(pattern in vars)) yield { ...vars, [pattern]: tree.key };
+            else if (vars[pattern] === tree.key) yield vars;
+            return;
+        }
+        const [op, ...args] = pattern;
+        if (op !== tree.op) return;
+        if (!ANY_ORDER.has(op)) { yield* matchArgs(args, tree.args, vars, false, false); return; }
+        // Subexpressões primeiro: descartam cedo o que não serve. Termos a mais cabem em uma variável
+        const isVariable = arg => typeof arg === 'string';
+        yield* matchArgs([...args.filter(arg => !isVariable(arg)), ...args.filter(isVariable)], tree.args, vars, true, args.some(isVariable));
+    }
+
+    function* matchArgs(patterns, trees, vars, anyOrder, allowExtra) {
+        if (!patterns.length) {
+            if (!trees.length || allowExtra) yield vars;
+            return;
+        }
+        const options = anyOrder ? trees.length : Math.min(1, trees.length);
+        for (let i = 0; i < options; i += 1) {
+            const rest = trees.filter((_, index) => index !== i);
+            for (const next of matchPattern(patterns[0], trees[i], vars)) {
+                yield* matchArgs(patterns.slice(1), rest, next, anyOrder, allowExtra);
             }
         }
-        const formula = hasInput ? getInputExpr(orderNodeId, 'in', new Set()) : '—';
-        const formulaHtml = hasInput ? getInputHtml(orderNodeId, 'in', new Set()) : '—';
-        const order = state.getActiveOrder();
-        const matches = Boolean(order && hasInput && order.match({ types, opTypes, formula }));
-        return { hasInput, types, opTypes, formula, formulaHtml, order, matches };
+    }
+
+    // Todos os pedidos que a fórmula ligada ao nó atende, do mais fácil ao mais difícil
+    const matchOrders = orderNodeId => {
+        const tree = inputTree(orderNodeId, 'in');
+        return tree ? cfg.ORDERS.filter(order => !matchPattern(order.pattern, tree).next().done) : [];
     };
 
     const updateSymbolicPreviews = () => {
+        let changed = false;
+        const showInput = (element, nodeId, port, empty) => {
+            const connected = app.connections.some(c => c.toNode === nodeId && c.toPort === port);
+            const updated = connected
+                ? showFormula(element, getInputLatex(nodeId, port, new Set()), getInputExpr(nodeId, port, new Set()))
+                : showFormula(element, null, empty);
+            changed = updated || changed;
+        };
         app.nodes.forEach(node => {
             if (node.type === 'result') {
-                const formula = getInputExpr(node.id, 'in', new Set());
-                const formulaHtml = getInputHtml(node.id, 'in', new Set());
-                const prevIn = document.getElementById(`prev_in_${node.id}`);
-                const resEl = node.element.querySelector('.res-display');
-                const hasInput = app.connections.some(c => c.toNode === node.id && c.toPort === 'in');
-                const shown = hasInput ? formula : '0';
-                if (prevIn) { prevIn.textContent = hasInput ? formula : '—'; prevIn.title = shown; }
-                if (resEl) {
-                    if (hasInput) resEl.innerHTML = formulaHtml;
-                    else resEl.textContent = '0';
-                    resEl.title = shown;
-                }
+                showInput(document.getElementById(`prev_in_${node.id}`), node.id, 'in', '—');
                 return;
             }
             if (node.type === 'order') {
-                const info = evaluateOrderInput(node.id);
-                const titleEl = node.element.querySelector('.order-target-title');
-                const hintEl = node.element.querySelector('.order-target-hint');
-                const formEl = node.element.querySelector('.order-formula');
+                const matches = matchOrders(node.id);
+                const order = matches.filter(item => !game.completedOrders.has(item.id)).pop() || matches.pop();
+                const connected = app.connections.some(c => c.toNode === node.id);
+                node.element.querySelector('.order-target-title').textContent = order?.title
+                    || (connected ? 'Nenhum pedido com essa fórmula' : 'Conecte uma fórmula');
+                changed = showFormula(node.element.querySelector('.order-target-hint'), order?.latex ?? null, order?.latex || 'Veja o menu Pedidos') || changed;
+                showInput(node.element.querySelector('.order-formula'), node.id, 'in', '—');
+
+                const done = order && game.completedOrders.has(order.id);
+                const { required } = order ? state.getOrderGoal(order) : { required: 1 };
+                const delivered = done ? required : order ? state.getOrderProgress(order.id) : 0;
                 const progText = node.element.querySelector('.order-progress-text');
-                const progBar = node.element.querySelector('.order-progress-bar');
-                if (titleEl) titleEl.textContent = info.order ? info.order.title : 'Todos concluídos!';
-                if (hintEl) hintEl.textContent = info.order ? `Fórmula: ${info.order.hint}` : 'Sem pedidos pendentes';
-                if (formEl) {
-                    if (info.hasInput) formEl.innerHTML = info.formulaHtml;
-                    else formEl.textContent = '—';
-                    formEl.title = info.formula;
-                }
-                if (progText && progBar) {
-                    if (info.order) {
-                        const delivered = state.getOrderProgress(info.order.id);
-                        const pct = Math.min(100, (delivered / info.order.required) * 100);
-                        progText.textContent = delivered >= info.order.required
-                            ? 'Resgatar no menu!'
-                            : `${fmt(delivered)}/${fmt(info.order.required)}`;
-                        progBar.style.width = `${pct}%`;
-                    } else {
-                        progText.textContent = '✓';
-                        progBar.style.width = '100%';
-                    }
-                }
+                if (done) progText.innerHTML = inlineIcon('check');
+                else if (!order) progText.textContent = '';
+                else progText.textContent = delivered >= required ? 'Resgatar no menu!' : `${fmt(delivered)}/${fmt(required)}`;
+                node.element.querySelector('.order-progress-bar').style.width = `${Math.min(100, (delivered / required) * 100)}%`;
                 return;
             }
             node.element.querySelectorAll('.port-preview.preview-out').forEach(el => {
-                const formula = buildFormula(node.id);
-                el.textContent = formula;
-                el.title = formula;
+                changed = showFormula(el, buildLatex(node.id), buildFormula(node.id)) || changed;
             });
             node.element.querySelectorAll('.port-preview.preview-in').forEach(el => {
-                const port = el.id.replace('prev_', '').replace(`_${node.id}`, '');
-                const hasConn = app.connections.some(c => c.toNode === node.id && c.toPort === port);
-                const formula = hasConn ? getInputExpr(node.id, port, new Set()) : '—';
-                el.textContent = formula;
-                el.title = formula;
+                showInput(el, node.id, el.id.replace('prev_', '').replace(`_${node.id}`, ''), '—');
             });
         });
+        // Fórmulas altas mudam a altura do nó e, com ela, a posição das portas
+        if (changed) app.drawLines();
     };
 
-    window.GameFormulas = { buildFormula, buildFormulaHTML, analyzeDelivery, evaluateOrderInput, updateSymbolicPreviews };
+    window.GameFormulas = { buildFormula, buildLatex, mathHtml, fitFormula, analyzeDelivery, matchOrders, updateSymbolicPreviews };
 })();

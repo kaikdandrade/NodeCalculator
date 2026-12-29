@@ -4,12 +4,11 @@ window.GameConfig = {
     SAVE_KEY: 'nodeTycoonSave',
     PRICE_GROWTH: 1.15,
     REFUND: 0.5,
-    OVERCLOCK_DURATION_MS: 10000,
-    OVERCLOCK_COOLDOWN_MS: 25000,
-    BASE_GEM_DROP_CHANCE: 0.15,
+    BOOST_MAX_SECONDS: 120,
+    BOOST_GAIN_PER_SECOND: 1 / 4,
 
     BASE_PRICES: {
-        number: 10, order: 20, decimal: 30, pi: 60, euler: 60,
+        number: 10, order: 20, inverter: 30, pi: 60, euler: 60,
         operation: 15, modulo: 40, power: 750, root: 150, sqrt: 90,
         percentage: 60, log: 200, average: 40, minimum: 30, maximum: 30,
         absolute: 20, round: 20, sine: 120, cosine: 120, tangent: 120,
@@ -19,7 +18,7 @@ window.GameConfig = {
 
     TIERS: [
         { level: 1, name: 'Básico', cost: 0, types: ['number', 'order', 'operation', 'result'] },
-        { level: 2, name: 'Expansão', cost: 120, types: ['decimal', 'percentage', 'average', 'minimum', 'maximum', 'absolute', 'round'] },
+        { level: 2, name: 'Expansão', cost: 120, types: ['inverter', 'percentage', 'average', 'minimum', 'maximum', 'absolute', 'round'] },
         { level: 3, name: 'Alta Energia', cost: 850, types: ['pi', 'euler', 'modulo', 'sqrt', 'root', 'sine', 'cosine', 'tangent'] },
         { level: 4, name: 'Reatores', cost: 4500, types: ['power', 'log', 'area', 'perimeter', 'volume', 'hypotenuse', 'distance2d'] }
     ],
@@ -27,7 +26,7 @@ window.GameConfig = {
     GAME_LABELS: {
         number: 'Gerador',
         order: 'Pedidos',
-        decimal: 'Gerador 1.5×',
+        inverter: 'Inversor',
         pi: 'Núcleo π',
         euler: 'Núcleo e',
         operation: 'Processador',
@@ -40,7 +39,7 @@ window.GameConfig = {
         average: 'Estabilizador',
         minimum: 'Limitador Mín',
         maximum: 'Pico Máx',
-        absolute: 'Inversor +',
+        absolute: 'Valor Absoluto',
         round: 'Arredondador',
         sine: 'Onda Sen',
         cosine: 'Onda Cos',
@@ -50,7 +49,7 @@ window.GameConfig = {
         volume: 'Núcleo Volume',
         hypotenuse: 'Vetor c²',
         distance2d: 'Radar 2D',
-        result: 'Conversor $'
+        result: 'Resultado'
     },
 
     UPGRADES: {
@@ -60,13 +59,12 @@ window.GameConfig = {
     },
 
     GEM_UPGRADES: {
-        gemMult: { name: 'Fator Gema',   desc: 'Lucro total ×1,5 por nível',        base: 5, growth: 2 },
-        gemDrop: { name: 'Imã de Gemas', desc: '+5% chance de drop de 💎 por ciclo', base: 4, growth: 1.8, max: 7 }
+        gemMult: { name: 'Fator Gema',   desc: 'Lucro total ×1,5 por nível',        base: 5, growth: 2 }
     },
 
     DELIVERY_PROFILES: {
         number:      { tag: 'Inteiro',      mult: 1.0 },
-        decimal:     { tag: 'Decimal',      mult: 1.6 },
+        inverter:    { tag: 'Invertido',    mult: 1.6 },
         pi:          { tag: 'Constante π',  mult: 2.8, irrational: true },
         euler:       { tag: 'Constante e',  mult: 2.8, irrational: true },
         operation:   { tag: 'Composto',     mult: 1.5 },
@@ -92,26 +90,49 @@ window.GameConfig = {
     },
 
     QUESTS: [
-        { id: 'q1',  title: 'Primeira Entrega',   desc: 'Ganhe $ 20 no total',                 gems: 3,  progress: g => g.totalEarned,      target: 20 },
-        { id: 'q2',  title: 'Fábrica Conectada',  desc: 'Tenha 3 nós no fluxo',                gems: 4,  progress: () => window.app.nodes.size, target: 3 },
-        { id: 'q3',  title: 'Energia Máxima',     desc: 'Ative o Overclock (⚡ 2×)',           gems: 5,  progress: g => g.overclockCount,   target: 1 },
-        { id: 'q4',  title: 'Entrega Elaborada',  desc: 'Entregue combinando 2+ tipos de nós', gems: 6,  progress: g => g.maxChainTypes,    target: 2 },
-        { id: 'q5',  title: 'Nova Tecnologia',    desc: 'Desbloqueie o Tier 2',                gems: 6,  progress: g => g.unlockedTier,     target: 2 },
-        { id: 'q6',  title: 'Número Irracional',  desc: 'Entregue um fluxo com √, π ou e',     gems: 10, progress: g => g.irrationalCount,  target: 1 },
-        { id: 'q7',  title: 'Cadeia Complexa',    desc: 'Entregue combinando 3+ tipos de nós', gems: 14, progress: g => g.maxChainTypes,    target: 3 },
-        { id: 'q8',  title: 'Alta Voltagem',      desc: 'Desbloqueie o Tier 3',                gems: 14, progress: g => g.unlockedTier,     target: 3 },
-        { id: 'q9',  title: 'Entrega Suprema',    desc: 'Entregue combinando 4+ tipos de nós', gems: 25, progress: g => g.maxChainTypes,    target: 4 },
-        { id: 'q10', title: 'Reatores Nucleares', desc: 'Desbloqueie o Tier 4',                gems: 30, progress: g => g.unlockedTier,     target: 4 }
+        { id: 'q1',  title: 'Primeira Entrega',   desc: 'Ganhe 20 no total',                 money: 20,  progress: g => g.totalEarned,      target: 20 },
+        { id: 'q2',  title: 'Fábrica Conectada',  desc: 'Tenha 3 nós no fluxo',                money: 40,  progress: () => window.app.nodes.size, target: 3 },
+        { id: 'q3',  title: 'Energia Máxima',     desc: 'Ative o booster de 2×',           money: 60,  progress: g => g.overclockCount,   target: 1 },
+        { id: 'q4',  title: 'Entrega Elaborada',  desc: 'Entregue combinando 2+ tipos de nós', money: 80,  progress: g => g.maxChainTypes,    target: 2 },
+        { id: 'q5',  title: 'Nova Tecnologia',    desc: 'Desbloqueie o Tier 2',                money: 150,  progress: g => g.unlockedTier,     target: 2 },
+        { id: 'q6',  title: 'Número Irracional',  desc: 'Entregue um fluxo com √, π ou e',     money: 600, progress: g => g.irrationalCount,  target: 1 },
+        { id: 'q7',  title: 'Cadeia Complexa',    desc: 'Entregue combinando 3+ tipos de nós', money: 900, progress: g => g.maxChainTypes,    target: 3 },
+        { id: 'q8',  title: 'Alta Voltagem',      desc: 'Desbloqueie o Tier 3',                money: 1500, progress: g => g.unlockedTier,     target: 3 },
+        { id: 'q9',  title: 'Entrega Suprema',    desc: 'Entregue combinando 4+ tipos de nós', money: 5000, progress: g => g.maxChainTypes,    target: 4 },
+        { id: 'q10', title: 'Reatores Nucleares', desc: 'Desbloqueie o Tier 4',                money: 8000, progress: g => g.unlockedTier,     target: 4 }
     ],
 
+    // Entregas de cada etapa; as gemas do pedido saem ao resgatar a última
+    ORDER_STAGES: [5, 50, 100, 250, 500, 1000],
+
+    // `pattern` é a forma exigida: [operação, ...entradas]. Textos são variáveis que aceitam qualquer
+    // expressão; a mesma letra repetida exige a mesma expressão. Soma e produto valem em qualquer ordem.
     ORDERS: [
-        { id: 'o1', title: 'Soma Simples',      hint: 'a + b',        desc: 'Entregue somas (+) no nó Pedidos',           required: 5,    money: 60,    gems: 3,  match: info => info.opTypes.has('add') },
-        { id: 'o2', title: 'Multiplicação',     hint: 'a × b',        desc: 'Entregue multiplicações (×) no nó Pedidos',  required: 20,   money: 150,   gems: 4,  match: info => info.opTypes.has('multiply') },
-        { id: 'o3', title: 'Fração de Divisão', hint: 'a / b',        desc: 'Entregue divisões (÷) em fração',            required: 50,   money: 350,   gems: 5,  match: info => info.opTypes.has('divide') },
-        { id: 'o4', title: 'Média Aritmética',  hint: '(a + b) / 2',  desc: 'Entregue médias aritméticas (Tier 2)',       required: 100,  money: 800,   gems: 7,  match: info => info.types.has('average') },
-        { id: 'o5', title: 'Raiz Quadrada',     hint: '√a',           desc: 'Entregue raízes quadradas (Tier 3)',         required: 250,  money: 2000,  gems: 10, match: info => info.types.has('sqrt') },
-        { id: 'o6', title: 'Onda Senoidal',     hint: 'sen(a)',       desc: 'Entregue fórmulas de seno (Tier 3)',         required: 500,  money: 5000,  gems: 14, match: info => info.types.has('sine') },
-        { id: 'o7', title: 'Potência Pura',     hint: 'a^b',          desc: 'Entregue fórmulas exponenciais (Tier 4)',    required: 1000, money: 15000, gems: 20, match: info => info.types.has('power') },
-        { id: 'o8', title: 'Logaritmo',         hint: 'log_b(a)',     desc: 'Entregue logaritmos (Tier 4)',               required: 5000, money: 50000, gems: 35, match: info => info.types.has('log') }
+        { id: 'sum', title: 'Soma Simples', latex: 'a + b', gems: 3,
+            pattern: ['add', 'a', 'b'] },
+        { id: 'product', title: 'Multiplicação', latex: 'a \\times b', gems: 4,
+            pattern: ['multiply', 'a', 'b'] },
+        { id: 'distributive', title: 'Soma Multiplicada', latex: '(a + b) \\times c', gems: 8,
+            pattern: ['multiply', ['add', 'a', 'b'], 'c'] },
+        { id: 'slope', title: 'Taxa de Variação', latex: '\\frac{a - b}{c - d}', gems: 10,
+            pattern: ['divide', ['subtract', 'a', 'b'], ['subtract', 'c', 'd']] },
+        { id: 'weighted', title: 'Média Ponderada', latex: '\\frac{a \\times p + b \\times q}{p + q}', gems: 15,
+            pattern: ['divide', ['add', ['multiply', 'a', 'p'], ['multiply', 'b', 'q']], ['add', 'p', 'q']] },
+        { id: 'wave', title: 'Onda Harmônica', latex: 'a \\times \\operatorname{sen}(b \\times t + c)', gems: 20,
+            pattern: ['multiply', 'a', ['sine', ['add', ['multiply', 'b', 't'], 'c']]] },
+        { id: 'interest', title: 'Juros Compostos', latex: 'c \\times (u + i)^{t}', gems: 25,
+            pattern: ['multiply', 'c', ['power', ['add', 'u', 'i'], 't']] },
+        { id: 'norm', title: 'Pitágoras Generalizado', latex: '\\sqrt[n]{a^n + b^n}', gems: 30,
+            pattern: ['root', ['add', ['power', 'a', 'n'], ['power', 'b', 'n']], 'n'] },
+        { id: 'cosines', title: 'Lei dos Cossenos', latex: '\\sqrt{a^n + b^n - k \\times a \\times b \\times \\cos(t)}', gems: 60,
+            pattern: ['sqrt', ['subtract', ['add', ['power', 'a', 'n'], ['power', 'b', 'n']], ['multiply', 'k', 'a', 'b', ['cosine', 't']]]] },
+        { id: 'gaussian', title: 'Curva Normal', latex: '\\frac{e^{\\frac{x^n}{s}}}{\\sqrt{k \\times \\pi}}', gems: 75,
+            pattern: ['divide', ['power', ['euler'], ['divide', ['power', 'x', 'n'], 's']], ['sqrt', ['multiply', 'k', ['pi']]]] },
+        { id: 'quadratic', title: 'Bhaskara', latex: '\\frac{\\sqrt{b^n - k \\times a \\times c} - b}{n \\times a}', gems: 90,
+            pattern: ['divide', ['subtract', ['sqrt', ['subtract', ['power', 'b', 'n'], ['multiply', 'k', 'a', 'c']]], 'b'], ['multiply', 'n', 'a']] },
+        { id: 'chaos', title: 'Equação do Caos', latex: '\\frac{\\sqrt[n]{a^n + b^n}}{\\log_c(|\\operatorname{sen}(d)| + e)} + \\pi^{e}', gems: 120,
+            pattern: ['add',
+                ['divide', ['root', ['add', ['power', 'a', 'n'], ['power', 'b', 'n']], 'n'], ['log', ['add', ['absolute', ['sine', 'd']], ['euler']], 'c']],
+                ['power', ['pi'], ['euler']]] }
     ]
 };

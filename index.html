@@ -6,34 +6,9 @@
     <meta name="theme-color" content="#111622">
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <title>Node Calculator</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
-                        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
-                    },
-                    keyframes: {
-                        panelIn: {
-                            from: { opacity: '0', transform: 'translateY(6px)' },
-                            to: { opacity: '1', transform: 'none' },
-                        },
-                        moneyFloat: {
-                            from: { opacity: '1', marginTop: '0px', transform: 'translateX(-50%)' },
-                            to: { opacity: '0', marginTop: '-44px', transform: 'translateX(-50%)' },
-                        },
-                    },
-                    animation: {
-                        'panel-in': 'panelIn 0.15s ease-out',
-                        'money-float': 'moneyFloat 1s ease-out forwards',
-                    },
-                },
-            },
-        };
-    </script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.4/dist/katex.min.css" integrity="sha384-nlzWi9YwcXO4IOKWHnKc+U6Uh754Ql8KWUBUwJPgFpqCR0ChfpE448iLCZAkLg3z" crossorigin="anonymous">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="tailwind.css">
 </head>
 <body class="m-0 relative w-full h-full overflow-hidden text-[#e6edf8] bg-[#111622] font-sans antialiased selection:bg-[#f59e0b]/30">
     <!-- Fullscreen Tactical Grid Workspace -->
@@ -49,41 +24,21 @@
     <nav id="tabbarDock" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-[110] flex flex-col items-center gap-2 w-[min(700px,calc(100%-24px))] pointer-events-none" aria-label="Biblioteca de módulos">
         <!-- Pop-up Module Panel -->
         <div id="tabbarPanel" class="hidden pointer-events-auto w-full p-3 rounded-lg bg-[#151b28]/95 border border-[#2d3850] shadow-[0_20px_50px_rgba(0,0,0,0.7)] animate-panel-in">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2.5 border-b border-[#252f45]">
-                <div class="flex items-center gap-2">
-                    <span id="tabbarPanelTitle" class="text-[11px] font-bold uppercase tracking-[0.1em] text-[#e6edf8]">Módulos</span>
-                    <small class="sidebar-hint text-[#7c8ba8] text-[10px] hidden sm:inline">Arraste para o grid</small>
-                </div>
-                <div class="flex items-center gap-1.5 flex-1 sm:flex-initial justify-end">
-                    <div class="relative w-full sm:w-44">
-                        <span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[#647494] text-[11px]" aria-hidden="true">⌕</span>
-                        <input id="paletteSearch" type="search" placeholder="Buscar..." aria-label="Buscar módulo" class="w-full h-7 pl-6 pr-2 rounded bg-[#101520] border border-[#2a344a] text-[11px] text-[#e6edf8] placeholder-[#647494] outline-none transition-colors focus:border-[#f59e0b]/70">
-                    </div>
-                    <button id="tabbarClose" type="button" aria-label="Fechar painel" class="w-7 h-7 grid place-items-center rounded bg-[#1c2436] border border-[#2e3952] text-[#8b9bb8] hover:text-white hover:border-[#425173] cursor-pointer text-xs">✕</button>
-                </div>
-            </div>
-
             <div class="max-h-[34vh] overflow-y-auto pr-1">
-                <section id="favoritesSection" class="component-section favorites-section hidden" data-tab-panel="favorites" hidden>
-                    <h2 class="hidden"><span>Favoritos</span><small>Acesso rápido</small></h2>
-                    <div id="favoritesList" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5"></div>
-                </section>
-
                 <section class="component-section hidden" data-palette-category="input" data-tab-panel="input">
                     <h2 class="hidden"><span>Entradas</span><small>Valores do fluxo</small></h2>
                     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
                         <button class="drag-btn" data-type="number"><span>123</span><strong>Número inteiro</strong></button>
-                        <button class="drag-btn" data-type="decimal"><span>1,5</span><strong>Número decimal</strong></button>
+                        <button class="drag-btn" data-type="inverter"><span>±</span><strong>Inversor</strong></button>
                         <button class="drag-btn" data-type="pi"><span>π</span><strong>Constante PI</strong></button>
                         <button class="drag-btn" data-type="euler"><span>e</span><strong>Constante de Euler</strong></button>
-                        <button class="drag-btn" data-type="order"><span>#</span><strong>Pedidos</strong></button>
                     </div>
                 </section>
 
                 <section class="component-section hidden" data-palette-category="calculation" data-tab-panel="calculation">
                     <h2 class="hidden"><span>Operações</span><small>Cálculos e funções</small></h2>
                     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
-                        <button class="drag-btn" data-type="operation"><span>±</span><strong>Operação</strong></button>
+                        <button class="drag-btn" data-type="operation"><span>+×</span><strong>Operação</strong></button>
                         <button class="drag-btn" data-type="modulo"><span>mod</span><strong>Resto da divisão</strong></button>
                         <button class="drag-btn" data-type="power"><span>xʸ</span><strong>Potência</strong></button>
                         <button class="drag-btn" data-type="root"><span>ⁿ√</span><strong>Raiz enésima</strong></button>
@@ -105,6 +60,7 @@
                     <h2 class="hidden"><span>Geometria</span><small>Áreas, perímetros e volumes</small></h2>
                     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
                         <button class="drag-btn" data-type="result"><span>=</span><strong>Resultado</strong></button>
+                        <button class="drag-btn" data-type="order"><span>#</span><strong>Pedidos</strong></button>
                         <button class="drag-btn" data-type="area"><span>A</span><strong>Área</strong></button>
                         <button class="drag-btn" data-type="perimeter"><span>P</span><strong>Perímetro</strong></button>
                         <button class="drag-btn" data-type="volume"><span>V</span><strong>Volume</strong></button>
@@ -117,21 +73,19 @@
 
         <!-- Tabbar Strip -->
         <div id="tabbar" class="pointer-events-auto flex items-center gap-1 p-1 rounded-lg bg-[#151b28]/95 border border-[#2d3850] shadow-[0_12px_32px_rgba(0,0,0,0.6)] overflow-x-auto max-w-full">
-            <button class="tab-btn flex items-center gap-1.5 py-1.5 px-2.5 rounded text-[11px] font-bold text-[#f59e0b] bg-transparent border border-transparent hover:bg-[#1f283b] cursor-pointer whitespace-nowrap transition-colors [&.active]:bg-[#f59e0b]/15 [&.active]:border-[#f59e0b]/50" type="button" data-tab="favorites">
-                <span>★</span><span class="max-[520px]:hidden">Favoritos</span>
-            </button>
             <button class="tab-btn flex items-center gap-1.5 py-1.5 px-2.5 rounded text-[11px] font-bold text-[#9fb0d3] bg-transparent border border-transparent hover:bg-[#1f283b] hover:text-white cursor-pointer whitespace-nowrap transition-colors [&.active]:bg-[#34d399]/15 [&.active]:border-[#34d399]/50 [&.active]:text-[#34d399]" type="button" data-tab="input">
-                <span class="text-[#34d399]">⚡</span><span>Geradores</span>
+                <span class="text-[#34d399]"></span><span>Núcleo</span>
             </button>
             <button class="tab-btn flex items-center gap-1.5 py-1.5 px-2.5 rounded text-[11px] font-bold text-[#9fb0d3] bg-transparent border border-transparent hover:bg-[#1f283b] hover:text-white cursor-pointer whitespace-nowrap transition-colors [&.active]:bg-[#60a5fa]/15 [&.active]:border-[#60a5fa]/50 [&.active]:text-[#60a5fa]" type="button" data-tab="calculation">
-                <span class="text-[#60a5fa]">⚙</span><span>Processadores</span>
+                <span class="text-[#60a5fa]"></span><span>Processadores</span>
             </button>
             <button class="tab-btn flex items-center gap-1.5 py-1.5 px-2.5 rounded text-[11px] font-bold text-[#9fb0d3] bg-transparent border border-transparent hover:bg-[#1f283b] hover:text-white cursor-pointer whitespace-nowrap transition-colors [&.active]:bg-[#38bdf8]/15 [&.active]:border-[#38bdf8]/50 [&.active]:text-[#38bdf8]" type="button" data-tab="geometry">
-                <span class="text-[#38bdf8]">◈</span><span>Especiais</span>
+                <span class="text-[#38bdf8]"></span><span>Conversores</span>
             </button>
         </div>
     </nav>
 
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.19.4/dist/katex.min.js" integrity="sha384-thazbaCpP+I6tVPDyFZFqjnu9Pqd1h2QBusTc8yYsmRgA5X1x4igiZRq5vt5BxU5" crossorigin="anonymous"></script>
     <script src="js/icons.js"></script>
     <script src="js/utils.js"></script>
     <script src="js/nodes/base.js"></script>

@@ -27,7 +27,7 @@ class NodeComponent {
                     <span class="node-category text-[var(--node-accent)] text-[7.5px] font-mono font-bold tracking-[0.12em] uppercase">${CATEGORY_LABELS[this.category()]}</span>
                     <strong class="overflow-hidden text-[#eef3ff] text-[11.5px] font-bold tracking-tight text-ellipsis whitespace-nowrap">${this.title()}</strong>
                 </div>
-                <span class="node-grip text-[#586785] text-[13px]" aria-hidden="true">⠿</span>
+                <span class="node-grip text-[#586785]" aria-hidden="true">${heroIcon('grip', 'w-3.5 h-3.5')}</span>
             </header>
             <div class="node-content pt-1 [&>.node-row:last-child]:mb-[4px]">${this.renderContent()}</div>`;
 
@@ -49,13 +49,6 @@ class NodeComponent {
 
     input(port) { return this.engine.getInputValue(this.id, port); }
 
-    updatePreviews(values) {
-        Object.entries(values).forEach(([port, value]) => {
-            const element = document.getElementById(`prev_${port}_${this.id}`);
-            if (element) element.textContent = this.format(value);
-        });
-    }
-
     format(value) {
         if (!Number.isFinite(value)) return '—';
         if (Number.isInteger(value)) return String(value);
@@ -68,15 +61,17 @@ class NodeComponent {
 }
 
 class NumberNode extends NodeComponent {
-    constructor(id, x, y, engine, type = 'number') {
-        super(id, type, x, y, engine);
+    constructor(id, x, y, engine) {
+        super(id, 'number', x, y, engine);
         this.outputCount = 1;
         this.values = ['1'];
         this.valueLevel = 0;
     }
 
-    title() { return this.type === 'decimal' ? 'Gerador 1.5×' : 'Gerador'; }
-    emitValue() { return this.type === 'decimal' ? 1.5 : 1; }
+    title() { return 'Gerador'; }
+    baseValue() { return 1; }
+    isInverted() { return this.engine.connections.some(item => item.toNode === this.id && item.toPort === 'invert'); }
+    emitValue() { return this.isInverted() ? -this.baseValue() : this.baseValue(); }
 
     renderContent() {
         const val = this.format(this.emitValue());
@@ -88,6 +83,8 @@ class NumberNode extends NodeComponent {
         }).join('');
         return `
             <div class="relative ${minH} px-4 py-3 flex items-center justify-center bg-[#121722]/55">
+                <span class="${NODE_PORT_BASE_CLASS} port-in -left-[6px] bg-[#a855f7] shadow-[0_0_0_2px_rgba(168,85,247,0.22)]" data-node="${this.id}" data-port="invert" data-accept-type="inverter" title="Entrada de inversão: conecte um Inversor"></span>
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[10px] font-bold text-[#a855f7]" aria-hidden="true">±</span>
                 <strong class="number-main-value font-mono text-[26px] font-extrabold tracking-tight text-[#34d399] leading-none select-none">${val}</strong>
                 ${pins}
             </div>`;
@@ -117,7 +114,6 @@ class NumberNode extends NodeComponent {
         for (let index = 1; index <= this.outputCount; index += 1) {
             result[`out${index}`] = value;
         }
-        this.updatePreviews(result);
         return result;
     }
 
@@ -133,30 +129,40 @@ class NumberNode extends NodeComponent {
     }
 }
 
-class DecimalNode extends NumberNode {
-    constructor(id, x, y, engine) { super(id, x, y, engine, 'decimal'); }
+// Não processa nada: só marca como negativo o Gerador em que está conectado
+class InverterNode extends NodeComponent {
+    constructor(id, x, y, engine) { super(id, 'inverter', x, y, engine); }
+    title() { return 'Inversor'; }
+    renderContent() {
+        return `
+            <div class="relative min-h-[44px] px-4 py-2 flex items-center justify-between">
+                <strong class="font-mono text-[22px] leading-none font-extrabold text-[#a855f7]">±</strong>
+                <span class="text-[#c8d2e7] text-[11px] font-semibold">Inverter</span>
+                <span class="${NODE_PORT_BASE_CLASS} port-out -right-[6px] bg-[#a855f7] shadow-[0_0_0_2px_rgba(168,85,247,0.22)]" data-node="${this.id}" data-port="out" title="Conecte à entrada de inversão de um Gerador"></span>
+            </div>`;
+    }
 }
 
 class PiNode extends NodeComponent {
     constructor(id, x, y, engine) { super(id, 'pi', x, y, engine); }
     title() { return 'Núcleo π'; }
     renderContent() { return outputPort(this.id, 'out', true); }
-    evaluate() { this.updatePreviews({ out: Math.PI }); return { out: Math.PI }; }
+    evaluate() { return { out: Math.PI }; }
 }
 
 class EulerNode extends NodeComponent {
     constructor(id, x, y, engine) { super(id, 'euler', x, y, engine); }
     title() { return 'Núcleo e'; }
     renderContent() { return outputPort(this.id, 'out', true); }
-    evaluate() { this.updatePreviews({ out: Math.E }); return { out: Math.E }; }
+    evaluate() { return { out: Math.E }; }
 }
 
 class ResultNode extends NodeComponent {
     constructor(id, x, y, engine) { super(id, 'result', x, y, engine); }
-    title() { return 'Conversor $'; }
+    title() { return 'Resultado'; }
     renderContent() {
         return `
-            <div class="node-row result-row relative min-h-[64px] grid grid-cols-[62px_minmax(0,1fr)] items-center gap-2 py-2 pr-3 pl-[17px]">
+            <div class="node-row result-row relative min-h-[64px] grid grid-cols-2 items-center gap-2 py-2 pr-3 pl-[17px]">
                 <span class="${NODE_PORT_BASE_CLASS} port-in -left-[6px] bg-[#34d399] shadow-[0_0_0_2px_rgba(52,211,153,0.12)]" data-node="${this.id}" data-port="in" title="Entrada da entrega"></span>
                 <span class="${PORT_PREVIEW_CLASS} preview-in" id="prev_in_${this.id}">—</span>
                 <div class="min-w-0 flex flex-col items-end text-right">
@@ -166,7 +172,9 @@ class ResultNode extends NodeComponent {
     }
     evaluate() {
         const value = this.input('in');
-        this.element.querySelector('.res-display').textContent = this.format(value);
+        const display = this.element.querySelector('.res-display');
+        display.title = this.format(value);
+        display.textContent = Math.abs(value) >= 1e6 ? fmt(value) : display.title;
         return { in: value };
     }
 }
@@ -178,11 +186,11 @@ class OrderNode extends NodeComponent {
         return `
             <div class="px-3 py-2 border-b border-[#252f45] bg-[#121722]/70 space-y-1">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[8.5px] font-mono font-bold uppercase tracking-wider text-[#f59e0b]">Pedido Ativo</span>
-                    <span class="order-progress-text font-mono text-[9.5px] font-bold text-[#34d399] tabular-nums">0/5</span>
+                    <span class="text-[8.5px] font-mono font-bold uppercase tracking-wider text-[#f59e0b]">Pedido</span>
+                    <span class="order-progress-text font-mono text-[9.5px] font-bold text-[#34d399] tabular-nums"></span>
                 </div>
-                <strong class="order-target-title block text-[11px] font-bold text-[#e6edf8] truncate">Nenhum pedido</strong>
-                <small class="order-target-hint block font-mono text-[9.5px] text-[#8b9bb8] truncate">Abra o menu Pedidos</small>
+                <strong class="order-target-title block text-[11px] font-bold text-[#e6edf8] truncate">Conecte uma fórmula</strong>
+                <small class="order-target-hint block font-mono text-[9.5px] text-[#8b9bb8] truncate">Veja o menu Pedidos</small>
                 <div class="h-1 w-full rounded-sm bg-[#0d111a] overflow-hidden">
                     <div class="order-progress-bar h-full bg-[#34d399] transition-[width] duration-150" style="width: 0%"></div>
                 </div>

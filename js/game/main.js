@@ -16,13 +16,13 @@
         const maxedOutputs = this.outputCount >= 4;
         return `${originalNumberRender.call(this)}
             <div class="${NODE_FOOTER_CLASS}">
-                <button class="${NODE_ACTION_BTN_CLASS}" type="button" data-action="upgrade-value" title="Aumentar em +1 o valor emitido por este nó">
-                    <span>+1 Valor</span>
-                    <small class="font-mono text-[9px] font-bold text-[#f59e0b]">${money(uCost)}</small>
+                <button class="${NODE_ACTION_BTN_CLASS}" type="button" data-action="upgrade-value" title="Aumentar em +0,5 o valor emitido por este nó">
+                    <span>+0,5 Valor</span>
+                    <small class="font-mono text-[9px] font-bold text-[#f59e0b]">${fmt(uCost)}</small>
                 </button>
                 <button class="${NODE_ACTION_BTN_CLASS}" type="button" data-action="add-output" title="Adicionar mais uma saída (somente com Gemas)"${maxedOutputs ? ' disabled' : ''}>
                     <span>+1 Saída</span>
-                    <small class="font-mono text-[9px] font-bold text-[#38bdf8]">${maxedOutputs ? 'Máx' : `${oCost} 💎`}</small>
+                    <small class="font-mono text-[9px] font-bold text-[#38bdf8]">${maxedOutputs ? 'Máx' : gemLabel(oCost)}</small>
                 </button>
             </div>`;
     };
@@ -34,7 +34,7 @@
         this.element.querySelector('[data-action="upgrade-value"]')?.addEventListener('click', event => {
             event.stopPropagation();
             const cost = state.nodeUpgradeCost(this);
-            if (!state.spend(cost)) { app.showToast(`Upgrade de valor custa ${money(cost)}.`); return; }
+            if (!state.spend(cost)) { app.showToast(`Upgrade de valor custa ${fmt(cost)}.`); return; }
             this.valueLevel = (this.valueLevel || 0) + 1;
             app.calculateGraph();
             ui.refreshUI();
@@ -45,18 +45,15 @@
         });
     };
 
-    NumberNode.prototype.emitValue = function () {
-        const base = state.numberValue() + (this.valueLevel || 0);
-        return this.type === 'decimal' ? base * 1.5 : base;
+    NumberNode.prototype.baseValue = function () {
+        return state.numberValue() + (this.valueLevel || 0) * 0.5;
     };
 
     const originalNumberResize = NumberNode.prototype.resizeOutputs;
     NumberNode.prototype.resizeOutputs = function (count, silent = false) {
         if (count > this.outputCount && !app.isRestoring && !game.free) {
             const cost = state.outputGemCost(this);
-            if (!state.spendGems(cost)) { app.showToast(`Nova saída custa ${cost} 💎.`); return; }
-        } else if (count < this.outputCount && count >= 1 && !app.isRestoring && !game.free) {
-            game.gems += Math.max(1, Math.floor(state.outputGemCost({ outputCount: this.outputCount - 1 }) * cfg.REFUND));
+            if (!state.spendGems(cost)) { app.showToast(`Nova saída custa ${cost} gemas.`); return; }
         }
         originalNumberResize.call(this, count, silent);
         ui.refreshUI();
@@ -75,7 +72,7 @@
                 </button>
                 <button class="${NODE_ACTION_BTN_CLASS}" type="button" data-action="add-input" title="Adicionar mais uma entrada (somente com Gemas)"${maxed ? ' disabled' : ''}>
                     <span>+1 Entrada</span>
-                    <small class="font-mono text-[9px] font-bold text-[#38bdf8]">${maxed ? 'Máx' : `${cost} 💎`}</small>
+                    <small class="font-mono text-[9px] font-bold text-[#38bdf8]">${maxed ? 'Máx' : gemLabel(cost)}</small>
                 </button>
             </div>`;
         return html.replace(/<div class="node-footer[\s\S]*<\/div>\s*$/, customFooter);
@@ -85,9 +82,7 @@
     OperationNode.prototype.resizeInputs = function (count, silent = false) {
         if (count > this.inputCount && !app.isRestoring && !game.free) {
             const cost = state.inputGemCost(this);
-            if (!state.spendGems(cost)) { app.showToast(`Nova entrada custa ${cost} 💎.`); return; }
-        } else if (count < this.inputCount && count >= 2 && !app.isRestoring && !game.free) {
-            game.gems += Math.max(1, Math.floor(state.inputGemCost({ inputCount: this.inputCount - 1 }) * cfg.REFUND));
+            if (!state.spendGems(cost)) { app.showToast(`Nova entrada custa ${cost} gemas.`); return; }
         }
         originalOpResize.call(this, count, silent);
         ui.refreshUI();
@@ -97,7 +92,7 @@
     const originalGhostDrag = app.startGhostDrag.bind(app);
     app.startGhostDrag = (event, type) => {
         if (!state.isUnlocked(type)) {
-            app.showToast(`🔒 Desbloqueie o Tier ${state.nodeTier(type)} para usar "${cfg.GAME_LABELS[type] || type}".`);
+            app.showToast(`Desbloqueie o Tier ${state.nodeTier(type)} para usar "${cfg.GAME_LABELS[type] || type}".`);
             return;
         }
         originalGhostDrag(event, type);
@@ -107,12 +102,12 @@
     app.createNode = (type, x, y, options = {}) => {
         if (!app.isRestoring && !game.free) {
             if (!state.isUnlocked(type)) {
-                app.showToast(`🔒 Desbloqueie o Tier ${state.nodeTier(type)} primeiro.`);
+                app.showToast(`Desbloqueie o Tier ${state.nodeTier(type)} primeiro.`);
                 return null;
             }
             const price = state.nodePrice(type);
             if (!state.spend(price)) {
-                app.showToast(`Dinheiro insuficiente: ${money(price)} necessários.`);
+                app.showToast(`Dinheiro insuficiente: ${fmt(price)} necessários.`);
                 return null;
             }
         }
@@ -136,7 +131,7 @@
             extra[data.type] += 1;
             return sum + price;
         }, 0);
-        if (!state.spend(total)) { app.showToast(`Colar custa ${money(total)}.`); return; }
+        if (!state.spend(total)) { app.showToast(`Colar custa ${fmt(total)}.`); return; }
         game.free = true;
         try { originalPaste(); } finally { game.free = false; ui.refreshUI(); }
     };
@@ -153,7 +148,7 @@
         originalDelete(quiet);
         if (refund > 0) {
             game.money += refund;
-            app.showToast(`Reembolso de ${money(refund)}.`);
+            app.showToast(`Reembolso de ${fmt(refund)}.`);
         }
         ui.refreshUI();
     };
@@ -176,7 +171,6 @@
         const count = app.selectedNodes.size;
         delBtn.classList.toggle('hidden', count === 0);
         delBtn.classList.toggle('flex', count > 0);
-        delBtn.textContent = `Excluir (${count})`;
     };
 
     const originalCalculateGraph = app.calculateGraph.bind(app);
@@ -185,14 +179,8 @@
         formulas.updateSymbolicPreviews();
     };
 
-    const originalRenderFavorites = app.renderFavorites.bind(app);
-    app.renderFavorites = () => {
-        originalRenderFavorites();
-        ui.refreshUI();
-    };
-
     /* ---------- Propagação Real de Fluxo (Evento na Chegada) ---------- */
-    const SOURCE_TYPES = new Set(['number', 'decimal', 'pi', 'euler']);
+    const SOURCE_TYPES = new Set(['number', 'pi', 'euler']);
     const pendingArrivals = new Map();
     const recentEarnings = [];
 
@@ -207,9 +195,7 @@
         const sourceNode = app.nodes.get(nodeId);
         if (!sourceNode) return;
         const speedPxPerSec = Math.round(240 * (1000 / state.tickMs()));
-        const color = sourceNode.type === 'pi' || sourceNode.type === 'euler'
-            ? '#a855f7'
-            : CATEGORY_COLORS[sourceNode.category()];
+        const color = app.wireColor(sourceNode);
 
         app.connections
             .filter(conn => conn.fromNode === nodeId)
@@ -246,6 +232,24 @@
         }
         arrived.clear();
 
+        if (node.type === 'order') {
+            const deliveries = formulas.matchOrders(node.id)
+                .map(order => ({ order, ...state.recordOrderDelivery(order) }))
+                .filter(delivery => delivery.incremented);
+            if (deliveries.length) {
+                ui.pulseNode(node);
+                ui.floatText(node, '+1');
+            }
+            deliveries.filter(delivery => delivery.stageDone).forEach(({ order, stageDone }) => {
+                app.showToast(state.isOrderReadyToClaim(order)
+                    ? `Pedido "${order.title}" completo! Resgate as gemas no menu Pedidos.`
+                    : `"${order.title}": etapa ${stageDone}/${cfg.ORDER_STAGES.length} concluída!`);
+            });
+            formulas.updateSymbolicPreviews();
+            ui.refreshUI();
+            return;
+        }
+
         if (GEOMETRY_TYPES.has(node.type)) {
             const delivery = formulas.analyzeDelivery(node.id);
             if (!Number.isFinite(delivery.payout) || delivery.payout <= 0) return;
@@ -259,29 +263,8 @@
             recentEarnings.push({ time: Date.now(), amount: earned });
             updateRollingIncome();
 
-            ui.floatText(node, `+${money(earned)}`);
-            if (Math.random() < state.gemDropChance()) {
-                game.gems += 1;
-                ui.floatText(node, '+1 💎', true, -24);
-            }
+            ui.floatText(node, `+${fmt(earned)}`);
             ui.pulseNode(node);
-            ui.refreshUI();
-            return;
-        }
-
-        if (node.type === 'order') {
-            const info = formulas.evaluateOrderInput(node.id);
-            if (info.matches && info.order) {
-                const res = state.recordOrderDelivery(info.order);
-                if (res.incremented) {
-                    ui.pulseNode(node);
-                    ui.floatText(node, '+1');
-                    if (res.justCompleted) {
-                        app.showToast(`Pedido "${info.order.title}" completo! Resgate a recompensa no menu Pedidos.`);
-                    }
-                }
-            }
-            formulas.updateSymbolicPreviews();
             ui.refreshUI();
             return;
         }
@@ -304,7 +287,8 @@
     state.loadSaved();
     setInterval(state.save, 5000);
     setInterval(() => {
-        if (Date.now() < game.overclockCooldownUntil) ui.refreshUI();
+        state.tickBoost();
+        ui.refreshUI();
     }, 1000);
     window.addEventListener('beforeunload', state.save);
     ui.refreshUI();

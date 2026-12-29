@@ -74,7 +74,6 @@ class OperationNode extends NodeComponent {
         const operation = this.operations[this.operationType] || this.operations.add;
         const values = Array.from({ length: this.inputCount }, (_, index) => this.input(`in${index + 1}`));
         const value = operation.calculate(values);
-        this.updatePreviews({ out: value });
         return { out: value };
     }
 
@@ -117,7 +116,6 @@ class MathNode extends NodeComponent {
     }
     evaluate() {
         const value = this.operation.calculate(this.input('in1'), this.input('in2'));
-        this.updatePreviews({ out: value });
         return { out: value };
     }
 }
@@ -140,7 +138,6 @@ class UnaryMathNode extends NodeComponent {
     renderContent() { return inputPort(this.id, 'in', this.operation.input) + outputPort(this.id, 'out'); }
     evaluate() {
         const value = this.operation.calculate(this.input('in'));
-        this.updatePreviews({ out: value });
         return { out: value };
     }
 }
@@ -173,7 +170,6 @@ class RoundingNode extends NodeComponent {
     evaluate() {
         const mode = this.modes[this.roundingMode] || this.modes.up;
         const value = mode.calculate(this.input('in'));
-        this.updatePreviews({ out: value });
         return { out: value };
     }
     exportState() { return { roundingMode: this.roundingMode }; }

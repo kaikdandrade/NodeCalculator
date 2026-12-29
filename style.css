@@ -18,13 +18,12 @@
 .component-section { --palette-accent: #60a5fa; }
 .component-section[data-palette-category="input"] { --palette-accent: #34d399; }
 .component-section[data-palette-category="geometry"] { --palette-accent: #38bdf8; }
-.favorites-section { --palette-accent: #f59e0b; }
 
 .node { --node-accent: #60a5fa; }
 .node-category-input { --node-accent: #34d399; }
 .node-category-calculation { --node-accent: #60a5fa; }
 .node-category-geometry { --node-accent: #38bdf8; }
-.node-pi, .node-euler { --node-accent: #a855f7; }
+.node-pi, .node-euler, .node-inverter { --node-accent: #a855f7; }
 
 .canvas-grid {
     background-color: #111622;
